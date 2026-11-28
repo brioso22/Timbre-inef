@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Timbre Escolar",
+    "slug": "timbre-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "newArchEnabled": false,
+    "android": {
+      "package": "com.escuela.timbre",
+      "permissions": [
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "1e7283b2-2bcf-4d9f-a84c-27e6b136c9b0"
+      }
+    },
+    "owner": "lisec.x64"
+  }
+}
