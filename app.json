@@ -20,6 +20,7 @@
         "projectId": "1e7283b2-2bcf-4d9f-a84c-27e6b136c9b0"
       }
     },
-    "owner": "lisec.x64"
+    "owner": "lisec.x64",
+    "userInterfaceStyle": "light"
   }
 }

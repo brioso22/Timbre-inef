@@ -1,5 +1,37 @@
+# Dependencias
 node_modules/
+
+# Expo / Metro
 .expo/
+.expo-shared/
+dist/
+web-build/
+.metro-health-check*
+
+# Nativo generado por prebuild (EAS lo crea en la nube)
 android/
 ios/
+
+# Builds y firmas
 *.apk
+*.aab
+*.ipa
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+credentials.json
+
+# Secretos
+.env*
+
+# Logs y sistema
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+.DS_Store
+*.swp
+.vscode/
+.idea/
