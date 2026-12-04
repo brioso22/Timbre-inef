@@ -10,6 +10,7 @@ export default function Ajustes({ t }) {
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
   const [pin, setPin] = useState(t.pin);
+  const [newPin, setNewPin] = useState('');
   useEffect(() => setPin(t.pin), [t.pin]);
   const cur = val(st.SSID);
   const choose = (x) => { setSsid(x.ssid); setPass(x.pass || ''); };
@@ -64,6 +65,16 @@ export default function Ajustes({ t }) {
         <Btn t="Guardar PIN" style={s.grow} onPress={() => t.savePin(pin)} />
         <Btn light t={`Restablecer ${DEFAULT_PIN}`} style={s.grow} onPress={() => { setPin(DEFAULT_PIN); t.savePin(DEFAULT_PIN); }} />
       </View>
+      <Text style={s.lbl}>Cambiar el PIN dentro del timbre</Text>
+      <Note>Cambia la clave de órdenes del ESP32 (4 a 16 números). Este teléfono se actualiza solo. Los demás teléfonos deben escribir el PIN nuevo arriba.</Note>
+      <Field value={newPin} onChangeText={setNewPin} keyboardType="number-pad" secureTextEntry placeholder="PIN nuevo" />
+      <Btn t="Cambiar PIN del timbre" color={C.orange} onPress={() => confirm('Cambiar PIN', 'Los demás teléfonos dejarán de poder dar órdenes hasta que escriban el PIN nuevo. ¿Continuar?', 'Sí, cambiar', () => { t.changeDevicePin(newPin.trim()); setNewPin(''); })} />
+    </Card>
+
+    <Card title="Teléfonos autorizados (Bluetooth)">
+      <Info k="Teléfonos autorizados en el timbre" v={val(st.BT_TRUSTED)} />
+      <Note>Solo pueden conectarse los teléfonos emparejados con el pulsador del timbre (GPIO 4, mantener 3 s). Cualquier otro es rechazado.</Note>
+      <Btn light t="Dejar autorizado solo este teléfono" color={C.red} onPress={() => confirm('Quitar otros teléfonos', 'Todos los demás teléfonos quedarán desautorizados y tendrán que emparejarse de nuevo con el pulsador. ¿Continuar?', 'Sí, quitar', t.btReset)} />
     </Card>
   </>);
 }

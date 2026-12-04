@@ -2,7 +2,7 @@
   "expo": {
     "name": "Timbre Escolar",
     "slug": "timbre-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "newArchEnabled": false,
     "android": {
@@ -13,7 +13,12 @@
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.ACCESS_FINE_LOCATION"
-      ]
+      ],
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0D47A1"
+      }
     },
     "extra": {
       "eas": {
@@ -21,6 +26,10 @@
       }
     },
     "owner": "lisec.x64",
-    "userInterfaceStyle": "light"
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

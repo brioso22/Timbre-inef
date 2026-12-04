@@ -19,7 +19,11 @@ export async function connectTimbre(onLine, onLost) {
   if (!d) throw new Error(`Primero vincula "${DEVICE_NAME}": mantén presionado 3 s el pulsador del timbre (GPIO 4) hasta que el LED verde parpadee rápido. Tienes 60 s para vincularlo en Ajustes → Bluetooth del teléfono con el PIN 2026.`);
   const ok = (await d.isConnected()) || (await d.connect({ delimiter: '\n', charset: 'utf-8' }));
   if (!ok) throw new Error('No se pudo conectar. Acércate al timbre y vuelve a intentarlo. Si el teléfono es nuevo, vincúlalo usando el pulsador del timbre (GPIO 4).');
-  const subs = [d.onDataReceived(({ data }) => onLine(String(data).trim())), BT.onDeviceDisconnected(onLost)];
+  // onDeviceDisconnected avisa de cualquier equipo: solo cuenta si es el timbre.
+  const subs = [
+    d.onDataReceived(({ data }) => onLine(String(data).trim())),
+    BT.onDeviceDisconnected((e) => { if (!e?.device?.address || e.device.address === d.address) onLost(); }),
+  ];
   return {
     write: (cmd) => d.write(cmd + '\n'),
     stop: async () => { subs.forEach((x) => x?.remove()); try { await d.disconnect(); } catch {} },
