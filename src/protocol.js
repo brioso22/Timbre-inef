@@ -23,7 +23,7 @@ export const pad = (n) => String(n).padStart(2, '0');
 export const byTime = (a, b) => a.hr * 60 + a.min - (b.hr * 60 + b.min) || a.id - b.id;
 export const clamp = (n, lo, hi, def) => (Number.isFinite(+n) && String(n).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(+n))) : def);
 
-const KEYS = ['WIFI', 'SSID', 'IP', 'TIME', 'EPOCH', 'RELIABLE', 'TSTAT', 'RELAY', 'EVT', 'RSSI', 'WIFI_RSSI', 'WRSSI', 'BT_RSSI', 'BTRSSI', 'SIGNAL', 'CALIDAD'];
+const KEYS = ['WIFI', 'SSID', 'IP', 'TIME', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'PAIR', 'PAIR_LEFT', 'BT_TRUSTED', 'EVT', 'RSSI', 'WIFI_RSSI', 'WRSSI', 'BT_RSSI', 'BTRSSI', 'SIGNAL', 'CALIDAD'];
 const KEY_RE = new RegExp(`(?:^|[\\s|;,])(${KEYS.join('|')}|ALARMS)=`, 'g');
 const ALARM_RE = /(\d{1,2}):([01])@(\d{1,2}):(\d{1,2})\((\d{1,2})s?,d=(\d{1,3}),dt=([^)]*)\)/g;
 
@@ -46,7 +46,7 @@ export function parseStatus(line) {
 
 // --- Textos legibles ---
 export const yes = (v) => /^(1|true|on|ok|yes|si|connected)$/i.test(v || '');
-export const val = (v) => (v === undefined || v === '' || v === '-' || v === 'NONE' || v === '0.0.0.0' ? undefined : v);
+export const val = (v) => (v === undefined || v === '' || v === '-' || v === 'NONE' || v === 'NO_SET' || v === '0.0.0.0' ? undefined : v);
 export const pick = (o, ...k) => k.map((x) => val(o[x])).find((v) => v !== undefined);
 export const epochText = (e) => (+e > 1e9 ? new Date(+e * 1000).toLocaleString('es') : undefined);
 export const daysText = (a) => (a.date !== 'NONE' ? `Solo el ${a.date}` : a.mask === 127 ? 'Todos los días' : a.mask === 62 ? 'Lunes a viernes' : DAYS.filter((_, i) => a.mask & (1 << i)).join(' '));
@@ -61,12 +61,18 @@ export function signalText(v) {
 }
 
 export const TSTAT_TXT = {
-  CONFIABLE: 'Confiable', NTP_OK: 'Sincronizada por Internet', HORA_TELEFONO_OK: 'Puesta desde el teléfono',
+  CONFIABLE: 'Confiable', NTP_OK: 'Sincronizada por Internet', HORA_TELEFONO_OK: 'Puesta desde el teléfono', RTC_OK: 'Tomada del reloj RTC (respaldo)',
   SIN_SINCRONIZAR: 'Sin sincronizar', SIN_HORA_VALIDA: 'Sin hora válida', HORA_DESACTUALIZADA: 'Hora desactualizada', WIFI_DESCONECTADO: 'Wi-Fi desconectado',
 };
+export const TSRC_TXT = { NTP: 'Internet (NTP)', TELEFONO: 'Teléfono', RTC: 'Reloj RTC (respaldo)', NINGUNO: 'Ninguno' };
+export const RTC_TXT = { OK: 'Con hora válida', SIN_HORA: 'Sin hora (¿sin pila?)', NO_DETECTADO: 'No detectado' };
+
 export function evtText(e) {
   if (!e) return undefined;
-  const fixed = { SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Encendido a mano', MANUAL_OFF: 'Apagado a mano', 'ALERTA:SIN_NTP': 'No se pudo poner la hora por Internet' };
+  const fixed = { SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Encendido a mano', MANUAL_OFF: 'Apagado a mano', 'ALERTA:SIN_NTP': 'No se pudo poner la hora por Internet',
+    'ALERTA:SIN_NTP_USANDO_RESPALDO': 'Sin Internet: se usa la hora guardada', HORA_DESDE_RTC: 'Hora recuperada del reloj RTC',
+    EMPAREJAMIENTO_ABIERTO: 'Emparejamiento abierto (60 s)', EMPAREJAMIENTO_CERRADO: 'Emparejamiento cerrado',
+    BT_RECHAZADO: 'Se rechazó un teléfono no autorizado', WIFI_BORRADO: 'Red Wi-Fi olvidada' };
   if (fixed[e]) return fixed[e];
   let m = e.match(/^TIMBRE_ACTIVO:(\d+)s$/);
   if (m) return `Timbre sonó ${m[1]} s`;
@@ -78,10 +84,11 @@ export const ERR_TXT = {
   AUTH_INVALIDA: 'PIN incorrecto. Revísalo en Ajustes.', SIN_HORA_CONFIABLE: 'El timbre no tiene la hora correcta. Sincroniza la hora primero.',
   NO_WIFI: 'El timbre no tiene Internet.', SSID_INVALIDO: 'Nombre de red no válido.', EPOCH_INVALIDO: 'Hora no válida.',
   ID_INVALIDO: 'Número de horario no válido.', HORA_INVALIDA: 'Hora no válida.', FECHA_INVALIDA: 'Fecha no válida.',
-  ALARMA_BLOQUEADA: 'Un horario no sonó porque la hora no es confiable.', COMANDO_DESCONOCIDO: 'El timbre no entendió la orden.',
+  ALARMA_BLOQUEADA: 'Un horario no sonó porque la hora no es confiable.', PIN_CORTO: 'El PIN debe tener al menos 4 dígitos.', COMANDO_DESCONOCIDO: 'El timbre no entendió la orden.',
 };
 export const OK_TXT = {
   RELE_ON: 'Timbre encendido', RELE_OFF: 'Timbre apagado', WIFI_GUARDADO_CONECTANDO: 'Wi-Fi guardado, conectando…', WIFI_BORRADO: 'Red olvidada',
-  NTP_SOLICITADO: 'Pidiendo hora a Internet…', HORA_ACTUALIZADA: 'Hora actualizada', PULSO_INICIADO: 'Probando timbre…',
+  NTP_SOLICITADO: 'Pidiendo hora a Internet…', HORA_ACTUALIZADA: 'Hora actualizada (también en el RTC)',
+  HORA_ACTUALIZADA_SIN_RTC: 'Hora actualizada, pero el RTC no respondió', PIN_ACTUALIZADO: 'PIN actualizado', PULSO_INICIADO: 'Probando timbre…',
   ALARMA_GUARDADA: 'Horario guardado', ALARMA_ELIMINADA: 'Horario borrado', PONG: 'Timbre responde',
 };

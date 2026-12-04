@@ -42,7 +42,9 @@ export default function useTimbre() {
     if (!line) return;
     const { ALARMS, ...rest } = parseStatus(line);
     const isStatus = Object.keys(rest).length > 0 || ALARMS;
-    if (Object.keys(rest).length) setSt((prev) => ({ ...prev, ...rest }));
+    // STATUS completo reemplaza el estado (evita datos viejos, p. ej. señal tras perder Wi-Fi).
+    if (line.startsWith('OK|STATUS')) setSt(rest);
+    else if (Object.keys(rest).length) setSt((prev) => ({ ...prev, ...rest }));
     if (ALARMS) storeAlarms(ALARMS); // el ESP32 manda la lista real de horarios
     if (isStatus) return setLast('Estado actualizado');
     const [kind, code] = line.split('|');

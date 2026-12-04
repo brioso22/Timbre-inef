@@ -58,7 +58,7 @@ export default function Ajustes({ t }) {
     </Card>
 
     <Card title="Clave del timbre (PIN)">
-      <Note>Debe ser igual a la del timbre. Por defecto: {DEFAULT_PIN}. Es la misma que pide Android al vincular por Bluetooth.</Note>
+      <Note>Debe ser igual a la del timbre. Por defecto: {DEFAULT_PIN}. El PIN que pide Android al vincular por Bluetooth es siempre 2026.</Note>
       <Field value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry placeholder="PIN" />
       <View style={s.two}>
         <Btn t="Guardar PIN" style={s.grow} onPress={() => t.savePin(pin)} />
