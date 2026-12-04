@@ -1,4 +1,4 @@
-// Ajustes: redes Wi-Fi guardadas en el teléfono, Wi-Fi del timbre y PIN.
+// Ajustes: Wi-Fi del timbre, redes guardadas en el teléfono (AsyncStorage) y contraseña (PIN).
 import React, { useEffect, useState } from 'react';
 import { View, Text, Alert } from 'react-native';
 import { Btn, Card, Field, Info, Note, s, C } from '../ui';
@@ -58,23 +58,17 @@ export default function Ajustes({ t }) {
       ))}
     </Card>
 
-    <Card title="Clave del timbre (PIN)">
-      <Note>Debe ser igual a la del timbre. Por defecto: {DEFAULT_PIN}. El PIN que pide Android al vincular por Bluetooth es siempre 2026.</Note>
-      <Field value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry placeholder="PIN" />
+    <Card title="Contraseña del timbre (PIN)">
+      <Note>Se envía en TODAS las órdenes (encender, apagar, horarios, Wi-Fi, hora…). Debe ser igual a la del timbre. Por defecto: {DEFAULT_PIN}. Si no coincide, la app muestra "Contraseña inválida" y el timbre no hace nada.</Note>
+      <Field label="Contraseña usada por este teléfono" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry placeholder="PIN (4 a 16 números)" />
       <View style={s.two}>
-        <Btn t="Guardar PIN" style={s.grow} onPress={() => t.savePin(pin)} />
-        <Btn light t={`Restablecer ${DEFAULT_PIN}`} style={s.grow} onPress={() => { setPin(DEFAULT_PIN); t.savePin(DEFAULT_PIN); }} />
+        <Btn t="Guardar contraseña" style={s.grow} onPress={() => t.savePin(pin)} />
+        <Btn light t={`Volver a ${DEFAULT_PIN}`} style={s.grow} onPress={() => { setPin(DEFAULT_PIN); t.savePin(DEFAULT_PIN); }} />
       </View>
-      <Text style={s.lbl}>Cambiar el PIN dentro del timbre</Text>
-      <Note>Cambia la clave de órdenes del ESP32 (4 a 16 números). Este teléfono se actualiza solo. Los demás teléfonos deben escribir el PIN nuevo arriba.</Note>
-      <Field value={newPin} onChangeText={setNewPin} keyboardType="number-pad" secureTextEntry placeholder="PIN nuevo" />
-      <Btn t="Cambiar PIN del timbre" color={C.orange} onPress={() => confirm('Cambiar PIN', 'Los demás teléfonos dejarán de poder dar órdenes hasta que escriban el PIN nuevo. ¿Continuar?', 'Sí, cambiar', () => { t.changeDevicePin(newPin.trim()); setNewPin(''); })} />
-    </Card>
-
-    <Card title="Teléfonos autorizados (Bluetooth)">
-      <Info k="Teléfonos autorizados en el timbre" v={val(st.BT_TRUSTED)} />
-      <Note>Solo pueden conectarse los teléfonos emparejados con el pulsador del timbre (GPIO 4, mantener 3 s). Cualquier otro es rechazado.</Note>
-      <Btn light t="Dejar autorizado solo este teléfono" color={C.red} onPress={() => confirm('Quitar otros teléfonos', 'Todos los demás teléfonos quedarán desautorizados y tendrán que emparejarse de nuevo con el pulsador. ¿Continuar?', 'Sí, quitar', t.btReset)} />
+      <Text style={s.lbl}>Cambiar la contraseña dentro del timbre</Text>
+      <Note>Cambia la contraseña guardada en el ESP32 (4 a 16 números). Este teléfono se actualiza solo; en los demás hay que escribir la nueva arriba.</Note>
+      <Field value={newPin} onChangeText={setNewPin} keyboardType="number-pad" secureTextEntry placeholder="Contraseña nueva" />
+      <Btn t="Cambiar contraseña del timbre" color={C.orange} onPress={() => confirm('Cambiar contraseña', 'Los demás teléfonos no podrán dar órdenes hasta que escriban la contraseña nueva. ¿Continuar?', 'Sí, cambiar', () => { t.changeDevicePin(newPin.trim()); setNewPin(''); })} />
     </Card>
   </>);
 }

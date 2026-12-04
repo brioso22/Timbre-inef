@@ -52,7 +52,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 | Núcleo Arduino-ESP32 (Espressif), BluetoothSerial, Wire, Preferences | LGPL-2.1 / Apache-2.0 |
 | ESP-IDF (Espressif) | Apache-2.0 |
 
-El logo (`assets/icon.png`) y el diagrama (`docs/diagrama_conexiones.png`) son obra original
+El logo (`assets/icon.png`), el diagrama (`docs/diagrama_conexiones.png`) y el manual son obra original
 de este proyecto y se distribuyen bajo la misma licencia MIT.
 
 **Aviso de seguridad:** el timbre funciona con la red eléctrica. La conexión del relé a la

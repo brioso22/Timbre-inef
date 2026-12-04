@@ -4,10 +4,10 @@
 
 Timbre escolar automático con **ESP32** controlado desde una **app Android** por Bluetooth Classic.
 
-- Relé del timbre en **GPIO 23**, LED de emparejamiento en **GPIO 2**, pulsador de emparejamiento en **GPIO 4**.
+- Relé del timbre en **GPIO 23**. Sin pulsador ni LED.
 - Reloj **TinyRTC (DS1307)** en I2C (SDA 21, SCL 22) como respaldo de hora ante cortes de luz o Internet.
 - Hora por NTP (Wi-Fi), desde el teléfono o desde el RTC; 16 horarios.
-- Solo se aceptan teléfonos emparejados con el pulsador físico.
+- Cada orden de la app lleva la contraseña/PIN (por defecto **2026**); si no coincide el ESP32 responde `ERR|AUTH_INVALIDA` y no hace nada.
 
 | Carpeta / archivo | Contenido |
 |---|---|
@@ -15,7 +15,7 @@ Timbre escolar automático con **ESP32** controlado desde una **app Android** po
 | `firmware/Automatizacion_INEF/` | Firmware del ESP32 |
 | `MANUAL_USUARIO.md` / `docs/MANUAL_USUARIO.pdf` / `.docx` | Manual de usuario |
 | `docs/diagrama_conexiones.png` | Diagrama de conexiones |
-| `LICENSE.md` | Licencia MIT |
+| `LICENSE` | Licencia MIT |
 
 ## Compilar
 
@@ -26,4 +26,4 @@ eas build -p android --profile preview
 
 Firmware: Arduino IDE con núcleo ESP32 3.3.x, placa "ESP32 Dev Module", partición **Huge APP**.
 
-Licencia: MIT — ver [LICENSE.md](LICENSE.md).
+Licencia: MIT — ver [LICENSE](LICENSE).

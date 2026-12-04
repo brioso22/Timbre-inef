@@ -16,9 +16,14 @@ export async function connectTimbre(onLine, onLost) {
   if (!(await askPerms())) throw new Error('Permite el acceso a Bluetooth en Ajustes del teléfono.');
   if (!(await BT.isBluetoothEnabled()) && !(await BT.requestBluetoothEnabled())) throw new Error('Activa el Bluetooth del teléfono.');
   const d = (await BT.getBondedDevices()).find((x) => x.name === DEVICE_NAME);
-  if (!d) throw new Error(`Primero vincula "${DEVICE_NAME}": mantén presionado 3 s el pulsador del timbre (GPIO 4) hasta que el LED verde parpadee rápido. Tienes 60 s para vincularlo en Ajustes → Bluetooth del teléfono con el PIN 2026.`);
-  const ok = (await d.isConnected()) || (await d.connect({ delimiter: '\n', charset: 'utf-8' }));
-  if (!ok) throw new Error('No se pudo conectar. Acércate al timbre y vuelve a intentarlo. Si el teléfono es nuevo, vincúlalo usando el pulsador del timbre (GPIO 4).');
+  if (!d) throw new Error(`Primero vincula "${DEVICE_NAME}" en Ajustes → Bluetooth del teléfono (si pide PIN, escribe 2026) y vuelve a pulsar "Conectar".`);
+  let ok = false;
+  try {
+    ok = (await d.isConnected()) || (await d.connect({ delimiter: '\n', charset: 'utf-8' }));
+  } catch {
+    ok = false; // la librería lanza errores técnicos en inglés: se muestra el mensaje de abajo
+  }
+  if (!ok) throw new Error('No se pudo conectar. Comprueba que el timbre tenga corriente, acércate y vuelve a intentarlo.');
   // onDeviceDisconnected avisa de cualquier equipo: solo cuenta si es el timbre.
   const subs = [
     d.onDataReceived(({ data }) => onLine(String(data).trim())),

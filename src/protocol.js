@@ -1,4 +1,5 @@
 // Protocolo del firmware Automatizacion_INEF.ino (cada línea termina en "\n").
+// TODA orden lleva la contraseña/PIN en el 2.º campo: ORDEN|<PIN>|... Sin PIN válido el ESP32 responde ERR|AUTH_INVALIDA.
 export const DEVICE_NAME = 'Timbre-Escolar-BT';
 export const DEFAULT_PIN = '2026';
 export const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']; // bit0=Dom ... bit6=Sáb
@@ -7,8 +8,8 @@ export const MAX_ALARMS = 16;
 // El firmware decodifica %XX en SET_WIFI (urlDecodeSimple): permite |, espacios y símbolos.
 const enc = encodeURIComponent;
 export const CMD = {
-  on: () => 'ON',
-  off: () => 'OFF',
+  on: (p) => `ON|${p}`,
+  off: (p) => `OFF|${p}`,
   status: (p) => `STATUS|${p}`,
   setWifi: (p, ssid, pass) => `SET_WIFI|${p}|${enc(ssid)}|${enc(pass)}`,
   clearWifi: (p) => `CLEAR_WIFI|${p}`,
@@ -18,14 +19,15 @@ export const CMD = {
   delAlarm: (p, id) => `DEL_ALARM|${p}|${id}`,
   testPulse: (p, sec) => `TEST_PULSE|${p}|${sec}`,
   setPin: (p, np) => `SET_PIN|${p}|${np}`,
-  btReset: (p) => `BT_RESET|${p}`,
 };
+// El PIN viaja entre "|": no puede contener | ni saltos de línea.
+export const pinOk = (p) => /^\d{4,16}$/.test(p || '');
 
 export const pad = (n) => String(n).padStart(2, '0');
 export const byTime = (a, b) => a.hr * 60 + a.min - (b.hr * 60 + b.min) || a.id - b.id;
 export const clamp = (n, lo, hi, def) => (Number.isFinite(+n) && String(n).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(+n))) : def);
 
-const KEYS = ['WIFI', 'SSID', 'IP', 'TIME', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'RELAY_LEFT', 'PAIR', 'PAIR_LEFT', 'BT_TRUSTED', 'EVT', 'RSSI', 'WIFI_RSSI', 'WRSSI', 'BT_RSSI', 'BTRSSI', 'SIGNAL', 'CALIDAD'];
+const KEYS = ['WIFI', 'SSID', 'IP', 'TIME', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'EVT', 'RSSI', 'WIFI_RSSI', 'WRSSI', 'BT_RSSI', 'BTRSSI', 'SIGNAL', 'CALIDAD'];
 const KEY_RE = new RegExp(`(?:^|[\\s|;,])(${KEYS.join('|')}|ALARMS)=`, 'g');
 const ALARM_RE = /(\d{1,2}):([01])@(\d{1,2}):(\d{1,2})\((\d{1,2})s?,d=(\d{1,3}),dt=([^)]*)\)/g;
 
@@ -71,10 +73,9 @@ export const RTC_TXT = { OK: 'Con hora válida', SIN_HORA: 'Sin hora (¿sin pila
 
 export function evtText(e) {
   if (!e) return undefined;
-  const fixed = { SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Timbre activado a mano', MANUAL_OFF: 'Timbre apagado a mano', AUTO_OFF_SEGURIDAD: 'Apagado automático (5 min de seguridad)', 'ALERTA:SIN_NTP': 'No se pudo poner la hora por Internet',
+  const fixed = { SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Timbre activado a mano', MANUAL_OFF: 'Timbre apagado a mano', AUTO_OFF_SEGURIDAD: 'Apagado automático de seguridad', 'ALERTA:SIN_NTP': 'No se pudo poner la hora por Internet',
     'ALERTA:SIN_NTP_USANDO_RESPALDO': 'Sin Internet: se usa la hora guardada', HORA_DESDE_RTC: 'Hora recuperada del reloj RTC',
-    EMPAREJAMIENTO_ABIERTO: 'Emparejamiento abierto (60 s)', EMPAREJAMIENTO_CERRADO: 'Emparejamiento cerrado',
-    BT_RECHAZADO: 'Se rechazó un teléfono no autorizado', WIFI_BORRADO: 'Red Wi-Fi olvidada' };
+    WIFI_BORRADO: 'Red Wi-Fi olvidada' };
   if (fixed[e]) return fixed[e];
   let m = e.match(/^TIMBRE_ACTIVO:(\d+)s$/);
   if (m) return `Timbre sonó ${m[1]} s`;
@@ -83,13 +84,14 @@ export function evtText(e) {
   return e.startsWith('BLOQUEADO') ? 'No sonó: hora no confiable' : e;
 }
 export const ERR_TXT = {
-  AUTH_INVALIDA: 'PIN incorrecto. Revísalo en Ajustes.', SIN_HORA_CONFIABLE: 'El timbre no tiene la hora correcta. Sincroniza la hora primero.',
+  AUTH_INVALIDA: 'Contraseña (PIN) inválida. La orden NO se ejecutó. Escribe el PIN correcto en Ajustes (por defecto 2026).', SIN_HORA_CONFIABLE: 'El timbre no tiene la hora confiable, por eso no hizo la prueba. Sincroniza la hora (Inicio → Sincronizar hora) o usa "Encender" y "Apagar".',
   NO_WIFI: 'El timbre no tiene Internet.', SSID_INVALIDO: 'Nombre de red no válido.', EPOCH_INVALIDO: 'Hora no válida.',
   ID_INVALIDO: 'Número de horario no válido.', HORA_INVALIDA: 'Hora no válida.', FECHA_INVALIDA: 'Fecha no válida.',
   ALARMA_BLOQUEADA: 'Un horario no sonó porque la hora no es confiable.', PIN_CORTO: 'El PIN debe tener al menos 4 dígitos.', PIN_LARGO: 'El PIN puede tener como máximo 16 dígitos.', PIN_SOLO_NUMEROS: 'El PIN solo puede tener números.', COMANDO_DESCONOCIDO: 'El timbre no entendió la orden.',
+  SIN_RESPUESTA: 'El timbre no respondió. La orden puede no haberse ejecutado; pulsa "Actualizar estado".', SIN_PIN: 'Falta la contraseña (PIN). Escríbela en Ajustes.',
 };
 export const OK_TXT = {
-  RELE_ON: 'Timbre activado (relé GPIO 23)', RELE_OFF: 'Timbre apagado (relé GPIO 23)', BT_RESET: 'Solo este teléfono queda autorizado', WIFI_GUARDADO_CONECTANDO: 'Wi-Fi guardado, conectando…', WIFI_BORRADO: 'Red olvidada',
+  RELE_ON: 'Timbre encendido (relé GPIO 23)', RELE_OFF: 'Timbre apagado (relé GPIO 23)', WIFI_GUARDADO_CONECTANDO: 'Wi-Fi guardado, conectando…', WIFI_BORRADO: 'Red olvidada',
   NTP_SOLICITADO: 'Pidiendo hora a Internet…', HORA_ACTUALIZADA: 'Hora actualizada (también en el RTC)',
   HORA_ACTUALIZADA_SIN_RTC: 'Hora actualizada, pero el RTC no respondió', PIN_ACTUALIZADO: 'PIN actualizado', PULSO_INICIADO: 'Probando timbre (relé GPIO 23)…',
   ALARMA_GUARDADA: 'Horario guardado', ALARMA_ELIMINADA: 'Horario borrado', PONG: 'Timbre responde',
