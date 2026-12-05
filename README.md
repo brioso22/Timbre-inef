@@ -2,28 +2,28 @@
 
 <img src="assets/icon.png" width="96" alt="Logo Timbre Escolar">
 
-Timbre escolar automático con **ESP32** controlado desde una **app Android** por Bluetooth Classic.
+App Android (Expo / React Native) para controlar el timbre escolar de un **Arduino Uno** con módulo
+Bluetooth **HC-05 / HC-06** (SPP) y reloj **RTC DS3231**.
 
-- Relé del timbre en **GPIO 23**. Sin pulsador ni LED.
-- Reloj **TinyRTC (DS1307)** en I2C (SDA 21, SCL 22) como respaldo de hora ante cortes de luz o Internet.
-- Hora por NTP (Wi-Fi), desde el teléfono o desde el RTC; 16 horarios.
-- Cada orden de la app lleva la contraseña/PIN (por defecto **2026**); si no coincide el ESP32 responde `ERR|AUTH_INVALIDA` y no hace nada.
+- Relé del timbre en el **pin 8**; HC-05 en los **pines 10 (RX) / 11 (TX)**; RTC en **A4 (SDA) / A5 (SCL)**.
+- Cada orden lleva la contraseña de administración (por defecto **2026**):
+  `STATUS|PIN`, `ON|PIN`, `OFF|PIN`, `TEST_PULSE|PIN|SEG`, `SET_TIME|PIN|EPOCH`,
+  `SET_ALARM|PIN|ID|EN|HR|MIN|SEG|DIAS|FECHA`, `DEL_ALARM|PIN|ID`, `SET_PIN|PIN|NUEVO`.
+  Con contraseña incorrecta el Arduino responde `ERR|AUTH_INVALIDA` y la app lo muestra.
+- Hasta **10 horarios** (n.º 0 a 9).
 
 | Carpeta / archivo | Contenido |
 |---|---|
-| `App.js`, `src/` | App móvil (Expo / React Native) |
-| `firmware/Automatizacion_INEF/` | Firmware del ESP32 |
-| `MANUAL_USUARIO.md` / `docs/MANUAL_USUARIO.pdf` / `.docx` | Manual de usuario |
+| `App.js`, `src/` | App móvil |
+| `assets/` | Ícono y ícono adaptativo |
+| `MANUAL_USUARIO.md`, `docs/MANUAL_USUARIO.pdf` / `.docx` | Manual para la Dirección |
 | `docs/diagrama_conexiones.png` | Diagrama de conexiones |
 | `LICENSE` | Licencia MIT |
 
-## Compilar
+## Compilar el APK
 
 ```bash
-# APK (EAS, perfil preview)
 eas build -p android --profile preview
 ```
-
-Firmware: Arduino IDE con núcleo ESP32 3.3.x, placa "ESP32 Dev Module", partición **Huge APP**.
 
 Licencia: MIT — ver [LICENSE](LICENSE).

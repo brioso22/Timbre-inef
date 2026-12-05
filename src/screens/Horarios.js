@@ -1,8 +1,8 @@
-// Horarios (0..15): crear, editar, activar/desactivar y borrar.
+// Horarios (0..9, máximo 10): crear, editar, activar/desactivar y borrar.
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Switch, Alert } from 'react-native';
 import { Btn, Card, Field, Note, s, C } from '../ui';
-import { DAYS, clamp, daysText, pad } from '../protocol';
+import { DAYS, MAX_ALARMS, clamp, daysText, pad } from '../protocol';
 
 const NEW = { en: true, hr: 7, min: 0, sec: 5, mask: 62, date: 'NONE' };
 const PRESETS = [['Lun a Vie', 62], ['Todos', 127], ['Ninguno', 0]];
@@ -59,7 +59,7 @@ export default function Horarios({ t }) {
 
   function add() {
     const id = t.freeId();
-    if (id === undefined) return Alert.alert('Timbre', 'Ya hay 16 horarios. Borra uno primero.');
+    if (id === undefined) return Alert.alert('Timbre', `Ya hay ${MAX_ALARMS} horarios (el máximo). Borre uno primero.`);
     setEdit({ a: { ...NEW, id }, isNew: true });
   }
   const confirmDel = (a) => Alert.alert('Borrar horario', `¿Borrar el horario de las ${pad(a.hr)}:${pad(a.min)}?`, [
@@ -71,7 +71,7 @@ export default function Horarios({ t }) {
   return (<>
     <Btn t="+ Agregar horario" color={C.green} onPress={add} />
     <Btn light t="Leer horarios del timbre" onPress={t.refresh} />
-    <Note>La lista se actualiza con lo que tiene guardado el timbre.</Note>
+    <Note>Hasta {MAX_ALARMS} horarios. La lista muestra lo que tiene guardado el timbre; solo se cambia si el timbre responde OK.</Note>
     {t.alarms.length === 0 && <Text style={s.empty}>No hay horarios guardados.</Text>}
     {t.alarms.map((a) => (
       <Card key={a.id}>

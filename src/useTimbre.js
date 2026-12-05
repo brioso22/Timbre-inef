@@ -1,10 +1,10 @@
-// Estado y acciones del timbre: conexión BT, órdenes con PIN, STATUS, horarios, Wi-Fi y PIN.
-// Cada orden se envía con la contraseña/PIN y se espera la respuesta del ESP32 (OK|… o ERR|…).
+// Estado y acciones del timbre (Arduino Uno + HC-05/HC-06): conexión BT, órdenes con PIN, STATUS, horarios y PIN.
+// Cada orden se envía con la contraseña/PIN y se espera la respuesta del Arduino (OK|… o ERR|…).
 // Solo un OK cuenta como orden ejecutada; ERR|AUTH_INVALIDA o falta de respuesta se informan claramente.
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { connectTimbre } from './bt';
+import { connectTimbre, listBonded } from './bt';
 import { load, save } from './storage';
 import { CMD, DEFAULT_PIN, ERR_TXT, OK_TXT, MAX_ALARMS, byTime, parseStatus, pinOk } from './protocol';
 
@@ -15,6 +15,7 @@ const errText = (code) => ERR_TXT[code] || `El timbre respondió un error: ${cod
 export default function useTimbre() {
   const link = useRef(null);
   const pinRef = useRef(DEFAULT_PIN);
+  const deviceRef = useRef(null);         // módulo elegido (evita valores viejos al reconectar)
   const pending = useRef(null);            // orden esperando respuesta { resolve }
   const queue = useRef(Promise.resolve()); // las órdenes van de una en una
   const session = useRef({ manual: false, retried: false });
@@ -24,7 +25,8 @@ export default function useTimbre() {
   const [st, setSt] = useState({});
   const [last, setLast] = useState('');
   const [alarms, setAlarms] = useState([]);
-  const [nets, setNets] = useState([]); // [{ ssid, pass }] solo en este teléfono (AsyncStorage)
+  const [device, setDevice] = useState(null);   // { name, address } del módulo elegido (AsyncStorage)
+  const [devices, setDevices] = useState(null); // lista para elegir el módulo, o null
 
   useEffect(() => {
     (async () => {
@@ -32,7 +34,8 @@ export default function useTimbre() {
       const p = await AsyncStorage.getItem('pin');
       if (p) setPin(p.startsWith('"') ? JSON.parse(p) : p);
       setAlarms(await load('alarms', []));
-      setNets(await load('nets', []));
+      const d = await load('device', null);
+      deviceRef.current = d; setDevice(d);
     })();
     return () => { link.current?.stop(); };
   }, []);
@@ -40,7 +43,7 @@ export default function useTimbre() {
   const setPin = (p) => { pinRef.current = p; setPinState(p); };
   const P = () => pinRef.current;
   const storeAlarms = (l) => { setAlarms(l); save('alarms', l); };
-  const storeNets = (l) => { setNets(l); save('nets', l); };
+  const storeDevice = (d) => { deviceRef.current = d; setDevice(d); save('device', d); };
 
   // --- Recepción ---
   function onLine(line) {
@@ -48,11 +51,11 @@ export default function useTimbre() {
     if (line.startsWith('OK|STATUS')) {
       const { ALARMS, ...rest } = parseStatus(line);
       setSt(rest); // STATUS completo reemplaza el estado (sin datos viejos)
-      if (ALARMS) storeAlarms(ALARMS); // lista real de horarios del ESP32
+      if (ALARMS) storeAlarms(ALARMS); // lista real de horarios del Arduino
     }
     const [kind, code] = line.split('|');
     if (kind !== 'OK' && kind !== 'ERR') return;
-    // Aviso espontáneo del ESP32 (no es respuesta a una orden).
+    // Aviso espontáneo del Arduino (no es respuesta a una orden).
     if (kind === 'ERR' && code === 'ALARMA_BLOQUEADA') { setLast(errText(code)); return; }
     pending.current?.resolve({ ok: kind === 'OK', code, line });
   }
@@ -74,7 +77,7 @@ export default function useTimbre() {
   // Envía una orden y explica el resultado. Devuelve { ok, code } o null si no se pudo enviar.
   // opts.quiet: sin ventanas emergentes (refrescos automáticos). opts.refresh: ms para pedir STATUS después (false = no).
   async function act(cmd, { quiet = false, refresh = 700 } = {}) {
-    if (!link.current) { if (!quiet) say('Primero pulsa "Conectar" en Inicio.'); return null; }
+    if (!link.current) { if (!quiet) say('Primero pulse "Conectar" en Inicio.'); return null; }
     if (!pinOk(P())) { if (!quiet) say(ERR_TXT.SIN_PIN, 'Contraseña'); return null; }
     const r = await request(cmd(P()));
     if (r.ok) {
@@ -114,23 +117,33 @@ export default function useTimbre() {
     }
   }
 
-  async function connect(isRetry = false) {
+  async function connect(isRetry = false, address) {
     if (busy || link.current) return;
     setBusy(true);
     try {
       session.current = { manual: false, retried: isRetry === true };
-      link.current = await connectTimbre(onLine, onLost);
+      link.current = await connectTimbre(address || deviceRef.current?.address, onLine, onLost);
+      storeDevice({ name: link.current.name, address: link.current.address });
+      setDevices(null);
       setConnected(true);
-      setLast('Conectado');
+      setLast(`Conectado a ${link.current.name}`);
       // Primer STATUS: si la contraseña es incorrecta se avisa de inmediato.
       setTimeout(() => { if (link.current) refresh(false); }, 400);
     } catch (e) {
-      if (isRetry === true) setLast('No se pudo reconectar. Pulsa "Conectar".');
+      if (isRetry === true) setLast('No se pudo reconectar. Pulse "Conectar".');
+      else if (e.code === 'ELEGIR') { setLast(e.message); await showDevices(); }
       else say(e.message);
     } finally {
       setBusy(false);
     }
   }
+
+  // --- Elegir el módulo Bluetooth (HC-05 / HC-06) ---
+  async function showDevices() {
+    try { setDevices(await listBonded()); } catch (e) { say(e.message); }
+  }
+  const chooseDevice = (d) => { setDevices(null); connect(false, d.address); };
+  const changeDevice = async () => { await disconnect(true); storeDevice(null); await showDevices(); };
 
   // --- Contraseña (PIN) ---
   async function savePin(p) {
@@ -152,17 +165,16 @@ export default function useTimbre() {
     }
   }
 
-  // --- Control manual (relé GPIO 23) y hora ---
+  // --- Control manual (relé, pin 8) y hora del RTC DS3231 ---
   const on = () => act(CMD.on, { refresh: 500 });
   const off = () => act(CMD.off, { refresh: 500 });
   async function testPulse(sec) {
     const r = await act((p) => CMD.testPulse(p, sec), { refresh: 500 });
     if (r?.ok) later(sec * 1000 + 900);
   }
-  const syncNtp = () => act(CMD.syncNtp, { refresh: 3000 });
   const syncPhone = () => act((p) => CMD.setTime(p));
 
-  // --- Horarios (0..15): solo se guardan en la lista si el ESP32 responde OK ---
+  // --- Horarios (0..9): solo se guardan en la lista si el Arduino responde OK ---
   const freeId = () => [...Array(MAX_ALARMS).keys()].find((i) => !alarms.some((a) => a.id === i));
   async function saveAlarm(a) {
     const r = await act((p) => CMD.setAlarm(p, a));
@@ -175,22 +187,10 @@ export default function useTimbre() {
     if (r?.ok) storeAlarms(alarms.filter((x) => x.id !== id));
   }
 
-  // --- Wi-Fi (lista guardada en AsyncStorage) ---
-  const upsertNet = (ssid, pass) => storeNets([{ ssid, pass }, ...nets.filter((x) => x.ssid !== ssid)]);
-  const delNet = (ssid) => storeNets(nets.filter((x) => x.ssid !== ssid));
-  async function setWifi(ssid, pass) {
-    if (!ssid) return say('Escribe el nombre de la red.');
-    const r = await act((p) => CMD.setWifi(p, ssid, pass), { refresh: false });
-    if (!r?.ok) return;
-    upsertNet(ssid, pass);
-    say('El timbre se está conectando a la red. En unos segundos pedirá la hora por Internet.', 'Wi-Fi');
-    setTimeout(() => { if (link.current) act(CMD.syncNtp, { quiet: true, refresh: 4000 }); }, 10000);
-  }
-  const clearWifi = () => act(CMD.clearWifi);
-
   return {
-    connected, busy, pin, st, last, alarms, nets,
-    connect, disconnect, refresh, on, off, testPulse, syncNtp, syncPhone,
-    freeId, saveAlarm, delAlarm, setWifi, clearWifi, upsertNet, delNet, savePin, changeDevicePin,
+    connected, busy, pin, st, last, alarms, device, devices,
+    connect, disconnect, refresh, on, off, testPulse, syncPhone,
+    freeId, saveAlarm, delAlarm, savePin, changeDevicePin, showDevices, chooseDevice, changeDevice,
+    hideDevices: () => setDevices(null),
   };
 }
