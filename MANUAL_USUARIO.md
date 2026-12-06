@@ -1,6 +1,6 @@
 # Manual de usuario — Timbre Escolar
 
-Versión 1.2.0 · App Android "Timbre Escolar" · Arduino Uno + Bluetooth HC-05 / HC-06 · Guía para la Dirección
+Versión 1.3.0 · App Android "Timbre Escolar" · Arduino Uno + Bluetooth HC-05 / HC-06 · Guía para la Dirección
 
 El Timbre Escolar hace sonar la campana del centro en los horarios que usted programe. Se maneja
 desde la app del teléfono por Bluetooth. Un reloj **RTC DS3231** con pila guarda la hora aunque
@@ -31,7 +31,7 @@ se vaya la luz.
 3. En *Ajustes del teléfono → Bluetooth → Vincular nuevo dispositivo*, elija el módulo
    (**HC-05**, **HC-06** o el nombre del timbre) y escriba el PIN **2026** (o **1234**).
 4. Abra la app **Timbre Escolar**, acepte el permiso de *Dispositivos cercanos / Bluetooth* y
-   pulse **Conectar**.
+   pulse **Conectar al timbre**.
 5. Si el teléfono tiene varios equipos vinculados, la app pregunta **"¿Cuál es el timbre?"**:
    toque el módulo del timbre. La app lo recuerda para las próximas veces.
 6. Si aparece **"Contraseña inválida"**, vaya a **Ajustes**, escriba la contraseña correcta y
@@ -39,9 +39,15 @@ se vaya la luz.
 7. Pulse **Poner la hora con este teléfono** (pantalla Inicio) para poner en hora el timbre y el
    reloj RTC.
 
-## 3. Pantalla Inicio
+## 3. Cómo se ve la app
 
-- **Conexión Bluetooth:** botón **Conectar / Desconectar** y el módulo elegido. Si la conexión
+- Arriba, la barra azul muestra **Conectado** (verde) o **Desconectado** (rojo).
+- Abajo están las pestañas **Inicio**, **Horarios** y **Ajustes**; la activa se resalta en azul.
+- Mientras no haya conexión, los botones que envían órdenes aparecen en gris (desactivados).
+
+## 3.1 Pantalla Inicio
+
+- **Conexión Bluetooth:** botón **Conectar al timbre / Desconectar** y el módulo elegido. Si la conexión
   se corta sola, la app intenta reconectar una vez.
 - **Estado del timbre** (lo que responde el timbre a STATUS):
   - **Fecha y hora del timbre.**
@@ -50,18 +56,18 @@ se vaya la luz.
   - **Horarios activos:** lista con la hora, los días y los segundos de cada uno.
   - **Actualizar estado:** vuelve a preguntar al timbre.
 - **Control manual del timbre** (actúa directamente sobre el relé del pin 8):
-  - **Encender timbre:** suena hasta que pulse **Apagar timbre**.
-  - **Apagar timbre:** lo detiene.
-  - **Probar timbre N s:** suena de 1 a 60 segundos y se apaga solo.
+  - **Encender:** suena hasta que pulse **Apagar**.
+  - **Apagar:** lo detiene.
+  - **Pulso de prueba → Probar N s:** suena de 1 a 60 segundos y se apaga solo.
 - **Hora del timbre:** **Poner la hora con este teléfono** pone la hora del teléfono en el
   Arduino y en el reloj RTC DS3231.
 
 ## 4. Pantalla Horarios (máximo 10)
 
 - **+ Agregar horario:** hora (0-23), minutos, segundos que suena (1-60) y los días (*Lun a Vie*,
-  *Todos* o los que marque). Opcional: una **fecha única** (AAAA-MM-DD), por ejemplo para un acto.
+  *Todos* o los que marque; los días elegidos se ven en azul con ✓). Pulse **Guardar en el timbre**. Opcional: una **fecha única** (AAAA-MM-DD), por ejemplo para un acto.
 - Cada horario se puede **activar / desactivar**, **editar** o **borrar**.
-- **Leer horarios del timbre** muestra lo que el timbre tiene guardado.
+- **Leer del timbre** muestra lo que el timbre tiene guardado.
 - Si ya hay 10 horarios, la app pide borrar uno antes de crear otro.
 
 ## 5. Pantalla Ajustes

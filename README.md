@@ -15,6 +15,7 @@ Bluetooth **HC-05 / HC-06** (SPP) y reloj **RTC DS3231**.
 | Carpeta / archivo | Contenido |
 |---|---|
 | `App.js`, `src/` | App móvil |
+| `src/theme.js` | Tokens de diseño: colores de alto contraste (WCAG AA), espaciados, radios y tipografía |
 | `assets/` | Ícono y ícono adaptativo |
 | `MANUAL_USUARIO.md`, `docs/MANUAL_USUARIO.pdf` / `.docx` | Manual para la Dirección |
 | `docs/diagrama_conexiones.png` | Diagrama de conexiones |
