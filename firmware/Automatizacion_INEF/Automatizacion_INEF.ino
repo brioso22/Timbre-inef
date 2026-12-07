@@ -25,12 +25,15 @@ static const char* TZ_INFO = "CST6";
 static const char* NTP_SERVER_1 = "pool.ntp.org";
 static const char* NTP_SERVER_2 = "time.nist.gov";
 
-static const unsigned long NTP_SYNC_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;
+static const unsigned long NTP_SYNC_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;  // con éxito: cada 6 h
+static const unsigned long NTP_RETRY_INTERVAL_MS = 15UL * 60UL * 1000UL;     // si falló: reintento cada 15 min
+static const unsigned long FAULT_CHECK_INTERVAL_MS = 60UL * 1000UL;          // revisión de fallas cada minuto
 static const unsigned long NTP_TIMEOUT_MS = 15000UL;
 static const unsigned long WIFI_RECONNECT_INTERVAL_MS = 5UL * 60UL * 1000UL; // 5 MINUTOS DE REINTENTO
 static const unsigned long RTC_CHECK_INTERVAL_MS = 60UL * 60UL * 1000UL;
 static const time_t MAX_TIME_AGE_SEC = 86400;
 static const time_t MIN_VALID_EPOCH = 1735689600; // 2025-01-01 UTC
+static const time_t MAX_VALID_EPOCH = 4102444800; // 2100-01-01 UTC
 static const int MAX_ALARMS = 16;
 static const char* DEFAULT_ADMIN_PIN = "2026";
 static const char* BT_DEVICE_NAME = "Timbre-Escolar-BT";
@@ -71,6 +74,10 @@ time_t lastGoodSyncEpoch = 0;
 unsigned long lastNtpAttemptMs = 0;
 bool ntpInProgress = false;
 volatile bool ntpSyncedFlag = false;
+bool ntpFailed = false;          // último intento NTP sin respuesta
+time_t lastNtpOkEpoch = 0;       // última sincronización NTP correcta (se informa como NTP_LAST)
+String lastFaults = "";          // fallas graves ya avisadas a la app
+unsigned long lastFaultCheckMs = 0;
 String lastTimeStatusMsg = "SIN_SINCRONIZAR";
 
 RtcState rtcState = RTC_NO_DETECTADO;
@@ -115,7 +122,6 @@ void setRelayOutput(bool active) {
 void startRelayPulse(uint16_t seconds) {
   if (!timeReliable) {
     lastEventMessage = "BLOQUEADO:SIN_HORA_CONFIABLE";
-    SerialBT.println("ERR|SIN_HORA_CONFIABLE");
     return;
   }
   if (seconds == 0) seconds = 2;
@@ -311,7 +317,7 @@ const char* rtcStateName() {
 // ============================================================================
 void startWifiConnect() {
   if (wifiSsid.length() == 0) return;
-  WiFi.mode(WIFI_AP_STA); // Mantener modo mixto para no afectar Bluetooth/escaneo
+  WiFi.mode(WIFI_STA); // Solo estación: no se abre ningún punto de acceso Wi-Fi
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   lastWifiAttemptMs = millis();
   wifiConnectRequested = true;
@@ -329,9 +335,10 @@ void clearWifiConfig() {
 
 bool getLocalDateTime(struct tm& outTm, time_t& outNow) {
   time(&outNow);
-  if (outNow < MIN_VALID_EPOCH) return false;
+  if (outNow < MIN_VALID_EPOCH || outNow >= MAX_VALID_EPOCH) return false;
   if (!localtime_r(&outNow, &outTm)) return false;
-  if ((outTm.tm_year + 1900) < 2025) return false;
+  int y = outTm.tm_year + 1900;
+  if (y < 2025 || y > 2099) return false;
   return true;
 }
 
@@ -369,7 +376,9 @@ void onSntpSynced(struct timeval* tv) {
 
 bool beginNtpSync(bool forceNow) {
   unsigned long nowMs = millis();
-  if (!forceNow && lastNtpAttemptMs != 0 && (nowMs - lastNtpAttemptMs) < NTP_SYNC_INTERVAL_MS) return true;
+  unsigned long every = (ntpFailed || lastNtpOkEpoch == 0) ? NTP_RETRY_INTERVAL_MS : NTP_SYNC_INTERVAL_MS;
+  if (ntpInProgress && !forceNow) return true;
+  if (!forceNow && lastNtpAttemptMs != 0 && (nowMs - lastNtpAttemptMs) < every) return true;
   if (WiFi.status() != WL_CONNECTED) return false;
   lastNtpAttemptMs = nowMs;
   ntpInProgress = true;
@@ -387,11 +396,17 @@ void pollNtpSync() {
     time_t nowEpoch = 0;
     if (getLocalDateTime(tmNow, nowEpoch)) {
       lastGoodSyncEpoch = nowEpoch;
+      lastNtpOkEpoch = nowEpoch;
+      ntpFailed = false;
       timeSource = SRC_NTP;
       rtcWrite(nowEpoch); // Guarda la hora NTP en el RTC
+      lastEventMessage = "HORA_NTP_OK";
+    } else {
+      ntpFailed = true;
     }
   } else if (ntpInProgress && millis() - lastNtpAttemptMs > NTP_TIMEOUT_MS) {
     ntpInProgress = false;
+    ntpFailed = true;
     lastEventMessage = timeReliable ? "ALERTA:SIN_NTP_USANDO_RESPALDO" : "ALERTA:SIN_NTP";
   }
   evaluateTimeReliability();
@@ -433,7 +448,7 @@ void updateWifiAndAutoNtp() {
 }
 
 bool setEpochFromPhone(time_t phoneEpoch) {
-  if (phoneEpoch < MIN_VALID_EPOCH) return false;
+  if (phoneEpoch < MIN_VALID_EPOCH || phoneEpoch >= MAX_VALID_EPOCH) return false;
   applySystemTime(phoneEpoch);
   lastGoodSyncEpoch = phoneEpoch;
   timeSource = SRC_TELEFONO;
@@ -444,8 +459,9 @@ bool setEpochFromPhone(time_t phoneEpoch) {
 }
 
 String scanWifiNetworks() {
+  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
   int n = WiFi.scanNetworks();
-  if (n == 0) return "OK|WIFI_LIST|NINGUNA";
+  if (n <= 0) { WiFi.scanDelete(); return "OK|WIFI_LIST|NINGUNA"; }
   String list = "OK|WIFI_LIST|";
   for (int i = 0; i < n && i < 10; ++i) {
     if (i > 0) list += ",";
@@ -523,6 +539,34 @@ String formatLocal(time_t epoch) {
   return String(buf);
 }
 
+// Fallas actuales separadas por coma (códigos que entiende la app). Vacío = sin fallas.
+String buildFaults(bool graveOnly) {
+  String f = "";
+  auto add = [&](const char* c) { if (f.length()) f += ","; f += c; };
+  struct tm tmNow;
+  time_t nowEpoch = 0;
+  if (!getLocalDateTime(tmNow, nowEpoch)) add("SIN_HORA");
+  else if (!timeReliable) add("HORA_NO_CONFIABLE");
+  if (rtcState == RTC_NO_DETECTADO) add("RTC_NO_DETECTADO");
+  if (graveOnly) return f;
+  if (rtcState == RTC_SIN_HORA) add("RTC_SIN_HORA");
+  if (wifiSsid.length() > 0 && WiFi.status() != WL_CONNECTED) add("WIFI_CAIDO");
+  if (ntpFailed) add("NTP_FALLO");
+  return f;
+}
+
+// Si aparece una falla grave nueva y la app está conectada, se le avisa: ERR|FALLA|<códigos>
+void checkFaults() {
+  if (millis() - lastFaultCheckMs < FAULT_CHECK_INTERVAL_MS) return;
+  lastFaultCheckMs = millis();
+  evaluateTimeReliability();
+  String f = buildFaults(true);
+  if (f != lastFaults) {
+    lastFaults = f;
+    if (f.length() && SerialBT.hasClient()) SerialBT.println("ERR|FALLA|" + f);
+  }
+}
+
 String buildStatusLine() {
   time_t rtcUtc = 0;
   bool rtcValid = rtcRead(rtcUtc);
@@ -565,6 +609,10 @@ String buildStatusLine() {
           "|RELAY=" + String(relayOn ? "1" : "0") +
           "|EVT=" + lastEventMessage +
           "|ALARMS=" + alarmList;
+  // Al final para no mezclarse con otros campos en versiones anteriores de la app.
+  String faults = buildFaults(false);
+  line += "|NTP_LAST=" + String(static_cast<long>(lastNtpOkEpoch)) +
+          "|FAULT=" + (faults.length() ? faults : String("NINGUNA"));
   return line;
 }
 
@@ -589,24 +637,25 @@ String handleCommand(const String& rawLine) {
   String cmd = parts[0];
   cmd.toUpperCase();
 
-  // El PIN en parts[1] se procesa para mantener compatibilidad si viene de la app
-  int offset = 0;
-  if (partCount >= 2 && parts[1] == adminPin) {
-    offset = 1;
-  }
-
   if (cmd == "PING") return "OK|PONG";
+
+  // Contraseña obligatoria: ORDEN|<PIN>|... . Sin ella o incorrecta, no se ejecuta nada.
+  if (partCount < 2 || parts[1] != adminPin) {
+    lastEventMessage = "AUTH_INVALIDA";
+    return "ERR|AUTH_INVALIDA";
+  }
+  const int offset = 1;
   if (cmd == "STATUS") return buildStatusLine();
   if (cmd == "SCAN_WIFI") return scanWifiNetworks();
 
-  if (cmd == "ON" || cmd == "1") {
+  if (cmd == "ON") {
     setRelayOutput(true);
     relayPulseActive = false;
     lastEventMessage = "MANUAL_ON";
     return "OK|RELE_ON";
   }
 
-  if (cmd == "OFF" || cmd == "0") {
+  if (cmd == "OFF") {
     setRelayOutput(false);
     relayPulseActive = false;
     lastEventMessage = "MANUAL_OFF";
@@ -647,6 +696,7 @@ String handleCommand(const String& rawLine) {
   }
 
   if (cmd == "TEST_PULSE") {
+    evaluateTimeReliability();
     uint16_t secs = (partCount >= (2 + offset)) ? static_cast<uint16_t>(parts[1 + offset].toInt()) : 2;
     if (!timeReliable) return "ERR|SIN_HORA_CONFIABLE";
     startRelayPulse(secs);
@@ -693,8 +743,11 @@ String handleCommand(const String& rawLine) {
   }
 
   if (cmd == "SET_PIN" && partCount >= (2 + offset)) {
-    if (parts[1 + offset].length() < 4) return "ERR|PIN_CORTO";
-    adminPin = parts[1 + offset];
+    String np = parts[1 + offset];
+    if (np.length() < 4) return "ERR|PIN_CORTO";
+    if (np.length() > 16) return "ERR|PIN_LARGO";
+    for (size_t i = 0; i < np.length(); i++) if (!isDigit(np.charAt(i))) return "ERR|PIN_CORTO";
+    adminPin = np;
     saveConfigToNvs();
     return "OK|PIN_ACTUALIZADO";
   }
@@ -760,6 +813,7 @@ void loop() {
   pollNtpSync();
   maintainRtc(false);
   processSchedules();
+  checkFaults();
 
   readStreamLines(SerialBT, btBuffer, true);
   readStreamLines(Serial, serialBuffer, false);

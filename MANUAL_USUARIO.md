@@ -179,9 +179,14 @@ En `SET_WIFI`, los caracteres `%`, `|`, espacio y saltos de línea se envían co
   la app envía `DIAS = 0` (el firmware exige que coincidan fecha y día si hay ambos).
 - Formato de cada alarma en `ALARMS`: `id:en@h:m(Ns,d=mask,dt=fecha_o_-)`.
 - Aviso espontáneo: `ERR|ALARMA_BLOQUEADA|ID=n` (un horario no sonó por hora no confiable).
-- **Nota de seguridad del firmware actual:** el ESP32 acepta las órdenes con o sin la contraseña y
-  no responde `ERR|AUTH_INVALIDA`. La protección real hoy es el **PIN de vinculación Bluetooth
-  (2026)**. Ver `firmware/` para el código.
+- **Seguridad:** el ESP32 exige la contraseña en todas las órdenes (salvo `PING`). Sin ella o
+  incorrecta responde `ERR|AUTH_INVALIDA` y no ejecuta nada.
+- **Hora de Internet:** con Wi-Fi, el ESP32 sincroniza por NTP cada 6 horas; si falla, reintenta
+  cada 15 minutos. El Wi-Fi caído se reintenta cada 5 minutos.
+- **Fallas:** `STATUS` termina en `NTP_LAST=<epoch>` y `FAULT=<códigos>` (o `NINGUNA`). Si aparece
+  una falla grave con la app conectada, el ESP32 envía `ERR|FALLA|<códigos>`. Con fecha u hora no
+  válida o no confiable, los horarios no suenan.
+- Compilar en Arduino IDE con *Partition Scheme: Huge APP (3MB No OTA)*.
 
 ## 10. Licencia
 
