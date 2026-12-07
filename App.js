@@ -28,7 +28,7 @@ function Main() {
         <View style={st.head}>
           <View style={st.headText}>
             <T style={st.title} numberOfLines={1} accessibilityRole="header">Timbre Escolar</T>
-            <T style={st.subtitle} numberOfLines={1}>{t.device ? t.device.name : 'Arduino Uno · HC-05 / HC-06'}</T>
+            <T style={st.subtitle} numberOfLines={1}>{t.device ? t.device.name : 'ESP32 · Timbre-Escolar-BT'}</T>
           </View>
           <Badge t={t.connected ? '● Conectado' : '● Desconectado'} tone={t.connected ? 'ok' : 'bad'} />
         </View>

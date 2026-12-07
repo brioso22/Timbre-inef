@@ -50,7 +50,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 | react-native-bluetooth-classic | MIT |
 | @react-native-async-storage/async-storage | MIT |
 | react-native-safe-area-context | MIT |
-| Núcleo Arduino AVR (Arduino Uno), SoftwareSerial, Wire | LGPL-2.1 |
+| Núcleo Arduino-ESP32 (Espressif): WiFi, BluetoothSerial, Wire, Preferences | LGPL-2.1 / Apache-2.0 |
+| ESP-IDF (Espressif), incluido SNTP | Apache-2.0 |
 
 El logo (`assets/icon.png`), el diagrama (`docs/diagrama_conexiones.png`) y el manual son obra original
 de este proyecto y se distribuyen bajo la misma licencia MIT.

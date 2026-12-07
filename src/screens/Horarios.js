@@ -1,4 +1,4 @@
-// Horarios (0..9, máximo 10): crear, editar, activar/desactivar y borrar.
+// Horarios (0..15, máximo 16): crear, editar, activar/desactivar y borrar.
 import React, { useState } from 'react';
 import { View, Alert } from 'react-native';
 import { Btn, Card, Field, Note, Badge, Chip, Section, Switch, Row, Wrap, T, s, C } from '../ui';
@@ -19,7 +19,8 @@ function Editor({ init, isNew, onSave, onCancel, connected }) {
     if (date !== 'NONE' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return Alert.alert('Revise la fecha', 'Use el formato AAAA-MM-DD o déjela vacía.');
     if (date === 'NONE' && !f.mask) return Alert.alert('Elija los días', 'Marque al menos un día o escriba una fecha.');
     setSaving(true);
-    try { await onSave({ id: f.id, en: f.en, hr, min, sec, mask: f.mask, date }); } finally { setSaving(false); }
+    // El ESP32 exige fecha Y día de la semana si hay ambos: con fecha única se envían 0 días.
+    try { await onSave({ id: f.id, en: f.en, hr, min, sec, mask: date === 'NONE' ? f.mask : 0, date }); } finally { setSaving(false); }
   }
 
   return (

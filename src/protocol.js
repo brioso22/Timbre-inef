@@ -1,11 +1,17 @@
-// Protocolo del firmware Arduino Uno + módulo Bluetooth HC-05 / HC-06 (SPP, cada línea termina en "\n").
-// TODA orden lleva la contraseña/PIN en el 2.º campo: ORDEN|<PIN>|...
-// Con PIN incorrecto o ausente el Arduino responde ERR|AUTH_INVALIDA y no ejecuta nada.
-export const DEVICE_NAMES = ['Timbre-Escolar-BT', 'HC-05', 'HC-06']; // nombres que se reconocen solos
+// Protocolo del firmware ESP32 "Timbre-Escolar-BT" (Bluetooth SPP, cada línea termina en "\n").
+// La app envía SIEMPRE la contraseña/PIN en el 2.º campo: ORDEN|<PIN>|...
+// (el firmware acepta la orden con o sin PIN; si algún día responde ERR|AUTH_INVALIDA, la app lo muestra).
+export const DEVICE_NAMES = ['Timbre-Escolar-BT']; // nombre Bluetooth del ESP32
 export const DEFAULT_PIN = '2026';
 export const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']; // bit0=Dom ... bit6=Sáb
-export const MAX_ALARMS = 10; // horarios n.º 0 a 9
-export const RELAY_LABEL = 'relé, pin 8';
+export const MAX_ALARMS = 16; // horarios n.º 0 a 15
+export const RELAY_LABEL = 'relé, GPIO 23';
+export const MAX_LINE = 250; // el ESP32 descarta líneas de más de 256 caracteres
+
+// SET_WIFI: el ESP32 decodifica %XX. Se codifican los caracteres que romperían la orden
+// ("|" separa campos, "%" es el escape, saltos de línea, y espacios que el firmware recortaría).
+export const wifiEnc = (v) => String(v).replace(/[%|\r\n ]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+export const utf8Len = (v) => encodeURIComponent(String(v)).replace(/%[0-9A-F]{2}/gi, 'x').length;
 
 export const CMD = {
   status: (p) => `STATUS|${p}`,
@@ -16,6 +22,10 @@ export const CMD = {
   setAlarm: (p, a) => `SET_ALARM|${p}|${a.id}|${a.en ? 1 : 0}|${a.hr}|${a.min}|${a.sec}|${a.mask}|${a.date || 'NONE'}`,
   delAlarm: (p, id) => `DEL_ALARM|${p}|${id}`,
   setPin: (p, np) => `SET_PIN|${p}|${np}`,
+  scanWifi: (p) => `SCAN_WIFI|${p}`,
+  setWifi: (p, ssid, pass) => `SET_WIFI|${p}|${wifiEnc(ssid)}|${wifiEnc(pass)}`,
+  clearWifi: (p) => `CLEAR_WIFI|${p}`,
+  syncNtp: (p) => `SYNC_NTP|${p}`,
 };
 // El PIN viaja entre "|": solo números (4 a 16) para que nunca rompa la orden.
 export const pinOk = (p) => /^\d{4,16}$/.test(p || '');
@@ -24,18 +34,17 @@ export const pad = (n) => String(n).padStart(2, '0');
 export const byTime = (a, b) => a.hr * 60 + a.min - (b.hr * 60 + b.min) || a.id - b.id;
 export const clamp = (n, lo, hi, def) => (Number.isFinite(+n) && String(n).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(+n))) : def);
 
-// Claves reconocidas en STATUS (se aceptan también variantes en español).
-const KEYS = ['TIME', 'HORA', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'RELE', 'EVT'];
-const KEY_RE = new RegExp(`(?:^|[\\s|;,])(${KEYS.join('|')}|ALARMS)=`, 'g');
+// Claves de STATUS. Ej.: OK|STATUS|WIFI=1|SSID=Escuela|IP=192.168.1.40|RSSI=-61|TIME=2026-12-07 07:30:00|EPOCH=…|
+// RELIABLE=1|TSRC=NTP|TSTAT=NTP_OK|RTC=OK|RTC_TIME=…|RELAY=0|EVT=SISTEMA_LISTO|ALARMS=0:1@7:30(5s,d=62,dt=-),…
+const KEYS = ['WIFI', 'SSID', 'IP', 'RSSI', 'TIME', 'HORA', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'RELE', 'EVT'];
+const KEY_RE = new RegExp(`(?:^|\\|)(${KEYS.join('|')}|ALARMS)=`, 'g');
 const ALARM_RE = /(\d{1,2}):([01])@(\d{1,2}):(\d{1,2})\((\d{1,2})s?,d=(\d{1,3}),dt=([^)]*)\)/g;
 
-// "OK|STATUS|TIME=2026-12-04 07:30:00|RTC=OK|RELAY=0|ALARMS=0:1@7:30(5s,d=62,dt=-),1:1@12:0(3s,d=0,dt=2026-12-24)"
 export function parseStatus(line) {
   const out = {};
   const marks = [...line.matchAll(KEY_RE)].map((m) => ({ k: m[1], from: m.index + m[0].length, at: m.index }));
   marks.forEach((m, i) => {
-    const raw = line.slice(m.from, i + 1 < marks.length ? marks[i + 1].at : line.length);
-    out[m.k] = m.k === 'ALARMS' ? raw : raw.replace(/[\s|;,]+$/, '').trim();
+    out[m.k] = line.slice(m.from, i + 1 < marks.length ? marks[i + 1].at : line.length).trim();
   });
   if (out.HORA !== undefined && out.TIME === undefined) out.TIME = out.HORA;
   if (out.RELE !== undefined && out.RELAY === undefined) out.RELAY = out.RELE;
@@ -49,23 +58,51 @@ export function parseStatus(line) {
   return out;
 }
 
+// "OK|WIFI_LIST|Escuela:-48,Sala, profes:-70" → [{ ssid, rssi }] sin repetidos, de mejor a peor señal.
+// Un SSID puede contener "," o ":"; cada red termina en ":<rssi>" seguido de "," o fin de línea.
+export function parseWifiList(line) {
+  const body = line.replace(/^OK\|WIFI_LIST\|?/, '');
+  if (!body || body === 'NINGUNA') return [];
+  const best = new Map();
+  for (const m of body.matchAll(/(.*?):(-?\d+)(?=,|$),?/g)) {
+    const ssid = m[1], rssi = +m[2];
+    if (ssid && (!best.has(ssid) || best.get(ssid) < rssi)) best.set(ssid, rssi);
+  }
+  return [...best].map(([ssid, rssi]) => ({ ssid, rssi })).sort((a, b) => b.rssi - a.rssi);
+}
+
 // --- Textos legibles ---
 export const yes = (v) => /^(1|true|on|ok|yes|si|sí|encendido)$/i.test(v || '');
-export const val = (v) => (v === undefined || v === '' || v === '-' || v === 'NONE' || v === 'NO_SET' ? undefined : v);
+export const val = (v) => (v === undefined || v === '' || v === '-' || v === 'NONE' || v === 'NO_SET' || v === '0.0.0.0' ? undefined : v);
 export const epochText = (e) => (+e > 1e9 ? new Date(+e * 1000).toLocaleString('es') : undefined);
 export const daysText = (a) => (a.date !== 'NONE' ? `Solo el ${a.date}` : a.mask === 127 ? 'Todos los días' : a.mask === 62 ? 'Lunes a viernes' : DAYS.filter((_, i) => a.mask & (1 << i)).join(' '));
+export function signalText(rssi) {
+  const r = +rssi;
+  if (!Number.isFinite(r) || r === 0) return undefined;
+  const q = r >= -55 ? 'Excelente' : r >= -67 ? 'Buena' : r >= -75 ? 'Regular' : 'Débil';
+  return `${q} (${r} dBm)`;
+}
+export const signalBars = (rssi) => { const r = +rssi; return r >= -55 ? '▮▮▮▮' : r >= -67 ? '▮▮▮▯' : r >= -75 ? '▮▮▯▯' : '▮▯▯▯'; };
+// "2026-12-07 07:30:05" → { time: "07:30:05", date: "07/12/2026" }
+export function splitTime(t) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/.exec(t || '');
+  return m ? { time: m[4], date: `${m[3]}/${m[2]}/${m[1]}` } : undefined;
+}
 
 export const TSTAT_TXT = {
-  CONFIABLE: 'Confiable', HORA_TELEFONO_OK: 'Puesta desde el teléfono', RTC_OK: 'Tomada del reloj RTC',
-  SIN_SINCRONIZAR: 'Sin sincronizar', SIN_HORA_VALIDA: 'Sin hora válida', HORA_DESACTUALIZADA: 'Hora desactualizada',
+  NTP_OK: 'Sincronizada por Internet', HORA_TELEFONO_OK: 'Puesta desde el teléfono', RTC_OK: 'Tomada del reloj RTC',
+  CONFIABLE: 'Confiable', SIN_SINCRONIZAR: 'Sin sincronizar', SIN_HORA_VALIDA: 'Sin hora válida', HORA_DESACTUALIZADA: 'Hora desactualizada',
 };
-export const TSRC_TXT = { TELEFONO: 'Teléfono', RTC: 'Reloj RTC DS3231', NINGUNO: 'Ninguno' };
-export const RTC_TXT = { OK: 'OK · con hora válida', SIN_HORA: 'SIN_HORA · ponga la hora', NO_DETECTADO: 'No detectado' };
+export const TSRC_TXT = { NTP: 'Internet (NTP)', TELEFONO: 'Teléfono', RTC: 'Reloj RTC DS3231', NINGUNO: 'Ninguna' };
+export const RTC_TXT = { OK: 'OK', SIN_HORA: 'Sin hora', NO_DETECTADO: 'No detectado' };
 
 export function evtText(e) {
   if (!e) return undefined;
-  const fixed = { SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Timbre encendido a mano', MANUAL_OFF: 'Timbre apagado a mano',
-    HORA_DESDE_RTC: 'Hora recuperada del reloj RTC', HORA_ACTUALIZADA: 'Hora puesta desde el teléfono' };
+  const fixed = {
+    SISTEMA_LISTO: 'Sistema listo', MANUAL_ON: 'Timbre encendido a mano', MANUAL_OFF: 'Timbre apagado a mano',
+    HORA_DESDE_RTC: 'Hora recuperada del reloj RTC', HORA_ACTUALIZADA: 'Hora puesta desde el teléfono', WIFI_BORRADO: 'Red Wi-Fi olvidada',
+    'ALERTA:SIN_NTP_USANDO_RESPALDO': 'Sin Internet: usa el reloj RTC de respaldo', 'ALERTA:SIN_NTP': 'No se pudo sincronizar por Internet',
+  };
   if (fixed[e]) return fixed[e];
   let m = e.match(/^TIMBRE_ACTIVO:(\d+)s$/);
   if (m) return `Timbre sonó ${m[1]} s`;
@@ -73,16 +110,19 @@ export function evtText(e) {
   if (m) return `Horario n.º ${m[1]} no sonó: hora no confiable`;
   return e.startsWith('BLOQUEADO') ? 'No sonó: hora no confiable' : e;
 }
+
+const PIN_HINT = ' Si ocurre siempre, compruebe que la contraseña de Ajustes sea la del timbre.';
 export const ERR_TXT = {
   AUTH_INVALIDA: 'Contraseña (PIN) incorrecta. La orden NO se ejecutó. Revise la contraseña en Ajustes (por defecto 2026).',
-  SIN_HORA_CONFIABLE: 'El timbre no tiene la hora puesta, por eso no hizo la prueba. Pulse "Poner la hora con este teléfono" o use Encender y Apagar.',
-  SIN_HORA: 'El reloj RTC no tiene hora. Pulse "Poner la hora con este teléfono".',
-  RTC_ERROR: 'El reloj RTC no responde. Avise al técnico.',
-  EPOCH_INVALIDO: 'Hora no válida.', ID_INVALIDO: `Número de horario no válido (0 a ${MAX_ALARMS - 1}).`,
-  HORA_INVALIDA: 'Hora no válida.', FECHA_INVALIDA: 'Fecha no válida.',
+  SIN_HORA_CONFIABLE: 'El timbre no tiene una hora confiable, por eso no hizo la prueba. Sincronice la hora (Internet o teléfono) o use Encender y Apagar.',
+  NO_WIFI: 'El timbre no está conectado a Wi-Fi, así que no puede tomar la hora de Internet. Configure el Wi-Fi en Ajustes o use "Poner la hora con este teléfono".',
+  SSID_INVALIDO: 'Nombre de red (SSID) no válido: de 1 a 32 caracteres.',
+  SIN_HORA: 'El reloj RTC no tiene hora. Sincronice la hora.', RTC_ERROR: 'El reloj RTC no responde. Avise al técnico.',
+  EPOCH_INVALIDO: 'El timbre no aceptó la hora.' + PIN_HINT, ID_INVALIDO: `Número de horario no válido (0 a ${MAX_ALARMS - 1}).` + PIN_HINT,
+  HORA_INVALIDA: 'Hora no válida.' + PIN_HINT, FECHA_INVALIDA: 'Fecha no válida.',
   ALARMA_BLOQUEADA: 'Un horario no sonó porque la hora no es confiable.',
   PIN_CORTO: 'La contraseña debe tener al menos 4 números.', PIN_LARGO: 'La contraseña es demasiado larga.',
-  COMANDO_DESCONOCIDO: 'El timbre no entendió la orden.',
+  COMANDO_DESCONOCIDO: 'El timbre no entendió la orden.' + PIN_HINT,
   SIN_RESPUESTA: 'El timbre no respondió. La orden puede no haberse ejecutado; pulse "Actualizar estado".',
   SIN_PIN: 'Falta la contraseña (PIN). Escríbala en Ajustes.',
 };
@@ -90,4 +130,6 @@ export const OK_TXT = {
   RELE_ON: 'Timbre encendido', RELE_OFF: 'Timbre apagado', PULSO_INICIADO: 'Probando timbre…',
   HORA_ACTUALIZADA: 'Hora puesta en el timbre y en el reloj RTC', HORA_ACTUALIZADA_SIN_RTC: 'Hora puesta, pero el reloj RTC no respondió',
   ALARMA_GUARDADA: 'Horario guardado', ALARMA_ELIMINADA: 'Horario borrado', PIN_ACTUALIZADO: 'Contraseña cambiada', PONG: 'Timbre responde',
+  WIFI_LIST: 'Redes Wi-Fi encontradas', WIFI_GUARDADO_CONECTANDO: 'Wi-Fi guardado; el timbre se está conectando…',
+  WIFI_BORRADO: 'Red Wi-Fi olvidada', NTP_SOLICITADO: 'Sincronizando la hora por Internet…',
 };

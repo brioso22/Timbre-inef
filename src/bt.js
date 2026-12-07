@@ -1,4 +1,4 @@
-// Bluetooth Classic SPP (HC-05 / HC-06) con react-native-bluetooth-classic.
+// Bluetooth Classic SPP del ESP32 ("Timbre-Escolar-BT") con react-native-bluetooth-classic.
 import { PermissionsAndroid, Platform } from 'react-native';
 import BT from 'react-native-bluetooth-classic';
 import { DEVICE_NAMES } from './protocol';
@@ -36,8 +36,8 @@ export async function connectTimbre(address, onLine, onLost) {
   }
   if (!d) {
     const e = new Error(bonded.length
-      ? 'Elija en la lista cuál es el timbre (módulo HC-05 / HC-06).'
-      : 'Primero vincule el módulo del timbre (HC-05 / HC-06) en Ajustes → Bluetooth del teléfono. El PIN de vinculación es 2026 (o 1234 si el módulo no se cambió).');
+      ? 'Elija en la lista cuál es el timbre (normalmente "Timbre-Escolar-BT").'
+      : 'Primero vincule el timbre "Timbre-Escolar-BT" en Ajustes → Bluetooth del teléfono. El PIN de vinculación es 2026.');
     e.code = bonded.length ? 'ELEGIR' : 'SIN_VINCULAR';
     throw e;
   }

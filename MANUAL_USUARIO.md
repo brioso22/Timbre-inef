@@ -1,10 +1,10 @@
 # Manual de usuario — Timbre Escolar
 
-Versión 1.3.0 · App Android "Timbre Escolar" · Arduino Uno + Bluetooth HC-05 / HC-06 · Guía para la Dirección
+Versión 2.0.0 · App Android "Timbre Escolar" · ESP32 + Wi-Fi + Bluetooth + RTC DS3231 · Guía para la Dirección
 
 El Timbre Escolar hace sonar la campana del centro en los horarios que usted programe. Se maneja
-desde la app del teléfono por Bluetooth. Un reloj **RTC DS3231** con pila guarda la hora aunque
-se vaya la luz.
+desde la app del teléfono por Bluetooth. La hora se toma de **Internet (NTP)** por Wi-Fi y se
+guarda en un reloj **RTC DS3231** con pila: si se va el Internet o la luz, el timbre sigue en hora.
 
 ---
 
@@ -12,85 +12,89 @@ se vaya la luz.
 
 | Dato | Valor |
 |---|---|
-| Módulo Bluetooth del timbre | **HC-05 / HC-06** (o el nombre que le haya puesto el técnico) |
-| PIN para vincular el módulo en el teléfono | **2026** (si el técnico no lo cambió, **1234**) |
+| Nombre Bluetooth del timbre | **Timbre-Escolar-BT** |
+| PIN para vincularlo en el teléfono | **2026** |
 | Contraseña de administración de la app | **2026** (se puede cambiar en Ajustes) |
-| Horarios posibles | **10** (n.º 0 a 9) |
+| Horarios posibles | **16** (n.º 0 a 15) |
+| Zona horaria | El Salvador (UTC-6) |
 
-- **Cada orden** de la app (encender, apagar, probar, poner la hora, horarios, cambiar
-  contraseña) lleva la contraseña. Si no coincide con la del timbre, la app muestra
-  **"Contraseña inválida — Contraseña (PIN) incorrecta. La orden NO se ejecutó"** y el timbre
-  **no hace nada**.
-- La app solo da una orden por hecha cuando el timbre responde **OK**.
+- La app envía la contraseña en **cada orden** y solo da una orden por hecha cuando el timbre
+  responde **OK**. Si el timbre responde que la contraseña es incorrecta, la app muestra
+  **"Contraseña inválida"** y la orden no se ejecuta.
+- Fuentes de hora, en orden: **Internet (NTP)** → **teléfono** → **reloj RTC DS3231** (respaldo con pila).
 
 ## 2. Primera vez: instalar y conectar
 
-1. Instale **timbre.apk** en el teléfono. Si Android lo pide, permita instalar apps de este
-   origen.
-2. Encienda el Bluetooth del teléfono.
-3. En *Ajustes del teléfono → Bluetooth → Vincular nuevo dispositivo*, elija el módulo
-   (**HC-05**, **HC-06** o el nombre del timbre) y escriba el PIN **2026** (o **1234**).
-4. Abra la app **Timbre Escolar**, acepte el permiso de *Dispositivos cercanos / Bluetooth* y
-   pulse **Conectar al timbre**.
-5. Si el teléfono tiene varios equipos vinculados, la app pregunta **"¿Cuál es el timbre?"**:
-   toque el módulo del timbre. La app lo recuerda para las próximas veces.
-6. Si aparece **"Contraseña inválida"**, vaya a **Ajustes**, escriba la contraseña correcta y
-   pulse **Guardar y comprobar**.
-7. Pulse **Poner la hora con este teléfono** (pantalla Inicio) para poner en hora el timbre y el
-   reloj RTC.
+1. Instale **timbre.apk** en el teléfono (si Android lo pide, permita instalar apps de este origen).
+2. En *Ajustes del teléfono → Bluetooth → Vincular nuevo dispositivo*, elija
+   **Timbre-Escolar-BT** y escriba el PIN **2026**.
+3. Abra la app, acepte el permiso de *Dispositivos cercanos / Bluetooth* y pulse
+   **Conectar al timbre**.
+4. Vaya a **Ajustes → Configuración de red Wi-Fi del timbre**, pulse **Escanear redes Wi-Fi**,
+   toque la red del centro, escriba su contraseña y pulse **Guardar y conectar Wi-Fi**.
+5. Unos segundos después, en **Inicio** verá **Wi-Fi: Conectado** y la dirección IP. El timbre
+   toma la hora de Internet solo. También puede pulsar **Sincronizar con Internet (NTP)**.
+6. Si el centro no tiene Wi-Fi, pulse **Poner la hora con este teléfono**.
 
 ## 3. Cómo se ve la app
 
 - Arriba, la barra azul muestra **Conectado** (verde) o **Desconectado** (rojo).
 - Abajo están las pestañas **Inicio**, **Horarios** y **Ajustes**; la activa se resalta en azul.
-- Mientras no haya conexión, los botones que envían órdenes aparecen en gris (desactivados).
+- Los estados se muestran con etiquetas de color: **verde** = correcto, **rojo** = requiere atención.
+- Sin conexión Bluetooth, los botones que envían órdenes aparecen en gris (desactivados).
 
-## 3.1 Pantalla Inicio
+### 3.1 Pantalla Inicio
 
-- **Conexión Bluetooth:** botón **Conectar al timbre / Desconectar** y el módulo elegido. Si la conexión
-  se corta sola, la app intenta reconectar una vez.
-- **Estado del timbre** (lo que responde el timbre a STATUS):
-  - **Fecha y hora del timbre.**
-  - **Reloj RTC (DS3231):** *OK* (tiene hora válida) o *SIN_HORA* (hay que poner la hora).
-  - **Timbre (relé, pin 8):** *Encendido (sonando)* o *Apagado*.
-  - **Horarios activos:** lista con la hora, los días y los segundos de cada uno.
-  - **Actualizar estado:** vuelve a preguntar al timbre.
-- **Control manual del timbre** (actúa directamente sobre el relé del pin 8):
-  - **Encender:** suena hasta que pulse **Apagar**.
-  - **Apagar:** lo detiene.
-  - **Pulso de prueba → Probar N s:** suena de 1 a 60 segundos y se apaga solo.
-- **Hora del timbre:** **Poner la hora con este teléfono** pone la hora del teléfono en el
-  Arduino y en el reloj RTC DS3231.
+- **Conexión Bluetooth:** botón **Conectar al timbre / Desconectar**. Si la conexión se corta
+  sola, la app intenta reconectar una vez.
+- **Hora del timbre:** la hora interna del ESP32 en grande, con la fecha y la **fuente** activa:
+  *Internet (NTP)*, *Teléfono* o *Reloj RTC DS3231*, y si la hora es **confiable**.
+- **Estado del sistema:** etiquetas de **Wi-Fi** (Conectado / Desconectado), **Reloj RTC DS3231**
+  (OK / Sin hora / No detectado) y **Timbre (relé GPIO 23)** (Apagado / Sonando). Debajo: red
+  Wi-Fi, IP, señal, hora guardada en el RTC y último evento.
+- **Si se pierde el Wi-Fi** y el RTC está bien, aparece el aviso:
+  *"🔋 Sin Wi-Fi: el timbre sigue funcionando con la hora del reloj RTC DS3231, respaldado por su
+  batería"*. Los horarios siguen sonando y el timbre reintenta el Wi-Fi cada 5 minutos.
+  Si además el RTC no tiene hora, el aviso sale en rojo: ponga la hora con el teléfono.
+- **Sincronizar hora:** **Sincronizar con Internet (NTP)** o **Poner la hora con este teléfono**.
+  Ambas guardan la hora también en el RTC.
+- **Control manual:** **Encender** (suena hasta pulsar **Apagar**), **Apagar** y
+  **Pulso de prueba → Probar N s** (1 a 60 s; necesita hora confiable).
+- **Próximos horarios:** lista de los horarios activos.
 
-## 4. Pantalla Horarios (máximo 10)
+## 4. Pantalla Horarios (máximo 16)
 
 - **+ Agregar horario:** hora (0-23), minutos, segundos que suena (1-60) y los días (*Lun a Vie*,
-  *Todos* o los que marque; los días elegidos se ven en azul con ✓). Pulse **Guardar en el timbre**. Opcional: una **fecha única** (AAAA-MM-DD), por ejemplo para un acto.
+  *Todos* o los que marque; los elegidos se ven en azul con ✓). Opcional: una **fecha única**
+  (AAAA-MM-DD) para un día especial; entonces suena solo ese día. Pulse **Guardar en el timbre**.
 - Cada horario se puede **activar / desactivar**, **editar** o **borrar**.
 - **Leer del timbre** muestra lo que el timbre tiene guardado.
-- Si ya hay 10 horarios, la app pide borrar uno antes de crear otro.
 
 ## 5. Pantalla Ajustes
 
-- **Contraseña de administración (PIN):**
-  - **Mostrar contraseña** permite consultar la que usa este teléfono.
-  - **Escribir la contraseña del timbre → Guardar y comprobar:** la guarda en el teléfono y la
-    comprueba con el timbre (avisa si es incorrecta).
-  - **Volver a 2026:** recupera la contraseña de fábrica en este teléfono.
-- **Cambiar la contraseña en el timbre:** pone una nueva (4 a 16 números) dentro del Arduino.
-  Este teléfono se actualiza solo; en otros teléfonos hay que escribir la nueva. Anótela en un
-  lugar seguro.
-- **Módulo Bluetooth del timbre:** muestra el módulo elegido; **Elegir otro módulo** permite
-  cambiarlo.
+- **Configuración de red Wi-Fi del timbre:**
+  - Estado: **Conectado / Desconectado**, red guardada, dirección IP y señal.
+  - **Escanear redes Wi-Fi:** el timbre busca redes (tarda unos segundos) y las muestra de mejor a
+    peor señal; toque una para elegirla, o escriba el nombre a mano si está oculta.
+  - **Contraseña del Wi-Fi** (vacía si la red es abierta) → **Guardar y conectar Wi-Fi**.
+  - **Sincronizar hora con Internet (NTP)**.
+  - **Olvidar red Wi-Fi:** el timbre deja de usar esa red y sigue con el reloj RTC.
+- **Contraseña de administración (PIN):** **Mostrar / Ocultar**, escribir la contraseña del timbre y
+  **Guardar**, o **Volver a 2026**.
+- **Cambiar la contraseña del timbre:** pone una nueva (4 a 16 números) dentro del ESP32. Este
+  teléfono se actualiza solo; en otros teléfonos hay que escribir la nueva.
+- **Equipo Bluetooth:** muestra el equipo elegido; **Elegir otro equipo** permite cambiarlo.
 
-## 6. La hora y el reloj RTC DS3231
+## 6. La hora: Internet, teléfono y reloj RTC DS3231
 
-- El Arduino lleva la hora con el **RTC DS3231**, que tiene una **pila de respaldo**: si se va la
-  luz, al volver el timbre sigue en hora.
-- **Sincronizar:** pulse **Poner la hora con este teléfono**. Se envía la hora exacta del teléfono
-  (`SET_TIME`) y se guarda en el RTC.
-- Hágalo **la primera vez**, **al cambiar la pila** y cuando la app muestre **RTC: SIN_HORA**.
-- El DS3231 es muy preciso (unos pocos segundos al mes); revise la hora una vez al mes.
+- **Con Wi-Fi:** el timbre se sincroniza con Internet al conectarse y luego **cada 6 horas**, y
+  guarda la hora en el RTC.
+- **Sin Wi-Fi o sin luz:** el **RTC DS3231** con su **pila** conserva la hora. Es muy preciso (unos
+  segundos al mes) y los horarios siguen sonando.
+- **Si la app muestra RTC: Sin hora**, la pila puede estar agotada: cámbiela (CR2032) y sincronice
+  la hora.
+- Si la hora no es confiable, el timbre **no suena** en los horarios para no sonar a deshoras; la
+  app lo indica como "Hora NO confiable".
 
 ## 7. Diagrama de conexiones
 
@@ -98,35 +102,30 @@ se vaya la luz.
 
 ```mermaid
 flowchart LR
-    APP["App Timbre Escolar<br/>(cada orden con PIN 2026)"] -. "Bluetooth SPP" .-> HC
-    subgraph UNO["Arduino Uno"]
-        D10["Pin 10 (RX)"]
-        D11["Pin 11 (TX)"]
-        D8["Pin 8"]
-        A4["A4 · SDA"]
-        A5["A5 · SCL"]
-        V5["5V"]
+    APP["App Timbre Escolar<br/>(PIN 2026 en cada orden)"] -. "Bluetooth SPP<br/>Timbre-Escolar-BT" .-> ESP
+    WIFI(["Router Wi-Fi / Internet<br/>hora NTP"]) -. "Wi-Fi" .-> ESP
+    subgraph ESP["ESP32 DevKit"]
+        G23["GPIO 23"]
+        G21["GPIO 21 · SDA"]
+        G22["GPIO 22 · SCL"]
+        VIN["VIN 5V"]
         GND["GND"]
     end
-    HC["Módulo HC-05 / HC-06"] -->|TXD| D10
-    D11 -->|"divisor 1 kΩ / 2 kΩ"| HC
-    D8 -->|IN| R["Módulo relé"]
+    G23 -->|IN| R["Módulo relé"]
     R -->|COM / NO| T["Campana del timbre"]
-    A4 <-->|SDA| RTC["RTC DS3231<br/>+ pila"]
-    A5 <-->|SCL| RTC
-    V5 --> HC
-    V5 --> R
-    V5 --> RTC
+    G21 <-->|SDA| RTC["RTC DS3231<br/>+ pila CR2032"]
+    G22 <-->|SCL| RTC
+    F["Fuente 5 V ≥ 2 A"] --> VIN
+    F --> R
 ```
 
-| Arduino Uno | Conectado a |
+| ESP32 | Conectado a |
 |---|---|
-| Pin 10 (RX) | TXD del HC-05 / HC-06 |
-| Pin 11 (TX) | RXD del HC-05 / HC-06 **a través de un divisor 1 kΩ / 2 kΩ** (el RXD trabaja a 3,3 V) |
-| Pin 8 | IN del módulo relé |
-| A4 | SDA del RTC DS3231 |
-| A5 | SCL del RTC DS3231 |
-| 5V | VCC del HC-05, del relé y del RTC |
+| GPIO 23 | IN del módulo relé (activo en ALTO) |
+| GPIO 21 | SDA del RTC DS3231 |
+| GPIO 22 | SCL del RTC DS3231 |
+| VIN / 5V | Fuente de 5 V (≥ 2 A); VCC del relé |
+| 3V3 o 5V | VCC del RTC DS3231 |
 | GND | GND común de todos los módulos |
 
 > ⚠️ **Peligro eléctrico.** La campana funciona con la corriente de la red. Solo un electricista
@@ -136,33 +135,44 @@ flowchart LR
 
 | Mensaje en la app | Qué hacer |
 |---|---|
-| Primero vincule el módulo del timbre… | Vincúlelo en el Bluetooth del teléfono (sección 2). |
-| ¿Cuál es el timbre? | Toque el módulo del timbre en la lista. |
+| Primero vincule el timbre "Timbre-Escolar-BT"… | Vincúlelo en el Bluetooth del teléfono (PIN 2026). |
 | No se pudo conectar con "…" | Compruebe que el timbre tenga corriente y acérquese. |
-| **Contraseña inválida… La orden NO se ejecutó** | Escriba la contraseña correcta en Ajustes (por defecto 2026). |
+| **Contraseña inválida… La orden NO se ejecutó** | Escriba la contraseña correcta en Ajustes. |
+| El timbre no está conectado a Wi-Fi… | Configure el Wi-Fi en Ajustes o ponga la hora con el teléfono. |
+| El timbre no encontró redes Wi-Fi | Acerque el router o escriba el nombre de la red a mano. |
+| 🔋 Sin Wi-Fi: el timbre sigue funcionando con el RTC… | Normal; no hace falta hacer nada. Revise el router. |
+| Reloj RTC: Sin hora | Cambie la pila del RTC y sincronice la hora. |
+| Reloj RTC: No detectado | Avise al técnico (cables GPIO 21/22). |
+| El timbre no tiene una hora confiable… | Sincronice la hora (Internet o teléfono). |
 | El timbre no respondió | Pulse "Actualizar estado"; si sigue, desconecte y vuelva a conectar. |
-| Reloj RTC: SIN_HORA | Pulse "Poner la hora con este teléfono". Si vuelve a pasar tras un corte de luz, cambie la pila del RTC. |
-| Ya hay 10 horarios | Borre uno antes de crear otro. |
 
 ## 9. Información técnica (órdenes Bluetooth)
 
-Cada orden termina en salto de línea `\n`. `<PIN>` es la contraseña de administración (por
-defecto 2026). Con contraseña incorrecta o sin ella, el Arduino responde `ERR|AUTH_INVALIDA`.
+Cada orden termina en `\n`. La app envía siempre `<PIN>` (por defecto 2026) en el 2.º campo.
+En `SET_WIFI`, los caracteres `%`, `|`, espacio y saltos de línea se envían codificados (`%25`,
+`%7C`, `%20`, `%0A`); el ESP32 los decodifica.
 
-| Orden | Respuesta esperada |
+| Orden | Respuesta |
 |---|---|
-| `STATUS\|<PIN>` | `OK\|STATUS\|TIME=…\|RTC=OK o SIN_HORA\|RELAY=0 o 1\|ALARMS=…` |
+| `STATUS\|<PIN>` | `OK\|STATUS\|WIFI=0/1\|SSID=…\|IP=…\|RSSI=…\|TIME=…\|EPOCH=…\|RELIABLE=0/1\|TSRC=NTP/TELEFONO/RTC/NINGUNO\|TSTAT=…\|RTC=OK/SIN_HORA/NO_DETECTADO\|RTC_TIME=…\|RELAY=0/1\|EVT=…\|ALARMS=…` |
+| `SCAN_WIFI\|<PIN>` | `OK\|WIFI_LIST\|SSID:RSSI,…` (o `NINGUNA`) |
+| `SET_WIFI\|<PIN>\|<SSID>\|<PASS>` | `OK\|WIFI_GUARDADO_CONECTANDO` / `ERR\|SSID_INVALIDO` |
+| `CLEAR_WIFI\|<PIN>` | `OK\|WIFI_BORRADO` |
+| `SYNC_NTP\|<PIN>` | `OK\|NTP_SOLICITADO` / `ERR\|NO_WIFI` |
+| `SET_TIME\|<PIN>\|<EPOCH_SEG>` | `OK\|HORA_ACTUALIZADA` (`_SIN_RTC` si el RTC no respondió) |
 | `ON\|<PIN>` / `OFF\|<PIN>` | `OK\|RELE_ON` / `OK\|RELE_OFF` |
-| `TEST_PULSE\|<PIN>\|<SEG>` | `OK\|PULSO_INICIADO` |
-| `SET_TIME\|<PIN>\|<EPOCH_SEG>` | `OK\|HORA_ACTUALIZADA` |
-| `SET_ALARM\|<PIN>\|<ID>\|<EN>\|<HR>\|<MIN>\|<PULSE_SEC>\|<DAYS_MASK>\|<FECHA_O_NONE>` | `OK\|ALARMA_GUARDADA` |
+| `TEST_PULSE\|<PIN>\|<SEG>` | `OK\|PULSO_INICIADO` / `ERR\|SIN_HORA_CONFIABLE` |
+| `SET_ALARM\|<PIN>\|<ID>\|<EN>\|<HR>\|<MIN>\|<SEG>\|<DIAS>\|<FECHA_O_NONE>` | `OK\|ALARMA_GUARDADA` |
 | `DEL_ALARM\|<PIN>\|<ID>` | `OK\|ALARMA_ELIMINADA` |
 | `SET_PIN\|<PIN>\|<NUEVO_PIN>` | `OK\|PIN_ACTUALIZADO` |
 
-- `ID`: 0 a 9. `EN`: 1 activo, 0 inactivo. `DAYS_MASK`: bit 0 = domingo … bit 6 = sábado
-  (lunes a viernes = 62). `FECHA_O_NONE`: `AAAA-MM-DD` o `NONE`.
-- Formato de cada alarma en `ALARMS`: `id:en@hh:mm(Ns,d=mask,dt=fecha_o_-)`, separadas por comas.
-- `EPOCH_SEG`: segundos Unix (UTC) del teléfono.
+- `ID`: 0 a 15. `DIAS`: bit 0 = domingo … bit 6 = sábado (lunes a viernes = 62). Con fecha única
+  la app envía `DIAS = 0` (el firmware exige que coincidan fecha y día si hay ambos).
+- Formato de cada alarma en `ALARMS`: `id:en@h:m(Ns,d=mask,dt=fecha_o_-)`.
+- Aviso espontáneo: `ERR|ALARMA_BLOQUEADA|ID=n` (un horario no sonó por hora no confiable).
+- **Nota de seguridad del firmware actual:** el ESP32 acepta las órdenes con o sin la contraseña y
+  no responde `ERR|AUTH_INVALIDA`. La protección real hoy es el **PIN de vinculación Bluetooth
+  (2026)**. Ver `firmware/` para el código.
 
 ## 10. Licencia
 
