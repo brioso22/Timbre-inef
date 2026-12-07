@@ -30,14 +30,21 @@ function Main() {
             <T style={st.title} numberOfLines={1} accessibilityRole="header">Timbre Escolar</T>
             <T style={st.subtitle} numberOfLines={1}>{t.device ? t.device.name : 'ESP32 · Timbre-Escolar-BT'}</T>
           </View>
-          <Badge t={t.connected ? '● Conectado' : '● Desconectado'} tone={t.connected ? 'ok' : 'bad'} />
+          <View style={st.headBadges}>
+            <Badge t={t.connected ? '● Conectado' : '● Desconectado'} tone={t.connected ? 'ok' : 'bad'} />
+            {t.faults.some((f) => f.level === 'bad') && (
+              <Pressable onPress={() => setTab('inicio')} accessibilityRole="button" accessibilityLabel="Ver fallas del timbre">
+                <Badge t={`⚠ ${t.faults.filter((f) => f.level === 'bad').length} falla(s)`} tone="warn" />
+              </Pressable>
+            )}
+          </View>
         </View>
       </SafeAreaView>
 
       <KeyboardAvoidingView style={st.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={st.flex} contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={st.content}>
-            <Screen t={t} />
+            <Screen t={t} go={setTab} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -73,6 +80,7 @@ const st = StyleSheet.create({
   headWrap: { backgroundColor: colors.primary },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg },
   headText: { flex: 1, minWidth: 0 },
+  headBadges: { alignItems: 'flex-end', gap: space.xs },
   title: { color: colors.headerText, fontSize: font.header, fontWeight: weight.bold },
   subtitle: { color: colors.headerSub, fontSize: font.caption, marginTop: 2 },
   scroll: { padding: space.lg, paddingBottom: space.xxl, flexGrow: 1 },

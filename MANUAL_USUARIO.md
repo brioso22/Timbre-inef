@@ -1,6 +1,6 @@
 # Manual de usuario — Timbre Escolar
 
-Versión 2.0.0 · App Android "Timbre Escolar" · ESP32 + Wi-Fi + Bluetooth + RTC DS3231 · Guía para la Dirección
+Versión 2.1.0 · App Android "Timbre Escolar" · ESP32 + Wi-Fi + Bluetooth + RTC DS3231 · Guía para la Dirección
 
 El Timbre Escolar hace sonar la campana del centro en los horarios que usted programe. Se maneja
 desde la app del teléfono por Bluetooth. La hora se toma de **Internet (NTP)** por Wi-Fi y se
@@ -47,6 +47,15 @@ guarda en un reloj **RTC DS3231** con pila: si se va el Internet o la luz, el ti
 
 - **Conexión Bluetooth:** botón **Conectar al timbre / Desconectar**. Si la conexión se corta
   sola, la app intenta reconectar una vez.
+- **Diagnóstico:** la app revisa el timbre sola cada 30 segundos mientras está conectada y
+  muestra **"Todo correcto"** (verde) o la lista de fallas con **qué hacer** en cada una:
+  - ⛔ (rojo, grave): sin fecha/hora, fecha incorrecta, hora desfasada más de 2 minutos respecto
+    al teléfono, hora no confiable, reloj RTC no detectado, horario que no sonó.
+  - ⚠ (amarillo, aviso): Wi-Fi guardado sin conexión, fallo al tomar la hora de Internet, RTC sin
+    hora (pila).
+  - Con una falla grave **el timbre no suena en los horarios** (para no sonar a deshoras) y la app
+    muestra una ventana **"⚠ Falla en el timbre"**; arriba aparece la etiqueta "⚠ N falla(s)".
+- **Wi-Fi del timbre:** estado y botón **Configurar / Cambiar Wi-Fi**, que lleva a Ajustes.
 - **Hora del timbre:** la hora interna del ESP32 en grande, con la fecha y la **fuente** activa:
   *Internet (NTP)*, *Teléfono* o *Reloj RTC DS3231*, y si la hora es **confiable**.
 - **Estado del sistema:** etiquetas de **Wi-Fi** (Conectado / Desconectado), **Reloj RTC DS3231**

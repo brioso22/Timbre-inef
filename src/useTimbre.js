@@ -6,9 +6,10 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { connectTimbre, listBonded } from './bt';
 import { load, save } from './storage';
-import { CMD, DEFAULT_PIN, ERR_TXT, OK_TXT, MAX_ALARMS, MAX_LINE, byTime, parseStatus, parseWifiList, pinOk, utf8Len } from './protocol';
+import { CMD, DEFAULT_PIN, ERR_TXT, detectFaults, OK_TXT, MAX_ALARMS, MAX_LINE, byTime, parseStatus, parseWifiList, pinOk, utf8Len } from './protocol';
 
 const TIMEOUT_MS = 6000;
+const POLL_MS = 30000;        // con conexión, el estado se relee solo cada 30 s
 const SCAN_TIMEOUT_MS = 20000; // el escaneo Wi-Fi del ESP32 tarda varios segundos
 const say = (msg, title = 'Timbre') => Alert.alert(title, msg);
 const errText = (code) => ERR_TXT[code] || `El timbre respondió un error: ${code}`;
@@ -43,6 +44,24 @@ export default function useTimbre() {
     return () => { link.current?.stop(); };
   }, []);
 
+  // Avisa con una ventana solo cuando aparece una falla grave NUEVA (no en cada lectura).
+  const shownFaults = useRef('');
+  function warnFaults(next) {
+    const bad = detectFaults(next).filter((f) => f.level === 'bad');
+    const key = bad.map((f) => f.code).join(',');
+    if (key && key !== shownFaults.current) {
+      say(bad.map((f) => `• ${f.title}\n  → ${f.fix}`).join('\n\n'), '⚠ Falla en el timbre');
+    }
+    shownFaults.current = key;
+  }
+
+  // Lectura automática del estado mientras haya conexión (para detectar fallas a tiempo).
+  useEffect(() => {
+    if (!connected) return undefined;
+    const id = setInterval(() => { if (link.current && !pending.current) refresh(true); }, POLL_MS);
+    return () => clearInterval(id);
+  }, [connected]);
+
   const setPin = (p) => { pinRef.current = p; setPinState(p); };
   const P = () => pinRef.current;
   const storeAlarms = (l) => { setAlarms(l); save('alarms', l); };
@@ -53,13 +72,23 @@ export default function useTimbre() {
     if (!line) return;
     if (line.startsWith('OK|STATUS')) {
       const { ALARMS, ...rest } = parseStatus(line);
-      setSt(rest); // STATUS completo reemplaza el estado (sin datos viejos)
+      const next = { ...rest, _at: Date.now() }; // STATUS completo reemplaza el estado (sin datos viejos)
+      setSt(next);
+      warnFaults(next);
       if (ALARMS) storeAlarms(ALARMS); // lista real de horarios del ESP32
     }
     const [kind, code] = line.split('|');
     if (kind !== 'OK' && kind !== 'ERR') return;
     // Aviso espontáneo del ESP32 (no es respuesta a una orden).
-    if (kind === 'ERR' && code === 'ALARMA_BLOQUEADA') { setLast(errText(code)); return; }
+    if (kind === 'ERR' && (code === 'ALARMA_BLOQUEADA' || code === 'FALLA')) {
+      const id = (line.match(/ID=(\d+)/) || [])[1];
+      const detail = code === 'FALLA' ? (line.split('|')[2] || '') : '';
+      const msg = code === 'FALLA' ? `El timbre informa una falla: ${detail}` : `El horario${id ? ` n.º ${id}` : ''} NO sonó porque la fecha/hora del timbre no es confiable. Sincronice la hora.`;
+      setLast(msg);
+      say(msg, '⚠ Falla en el timbre');
+      later(500);
+      return;
+    }
     pending.current?.resolve({ ok: kind === 'OK', code, line });
   }
 
@@ -127,6 +156,7 @@ export default function useTimbre() {
     setBusy(true);
     try {
       session.current = { manual: false, retried: isRetry === true };
+      shownFaults.current = ''; // en cada conexión se vuelven a avisar las fallas graves
       link.current = await connectTimbre(address || deviceRef.current?.address, onLine, onLost);
       storeDevice({ name: link.current.name, address: link.current.address });
       setDevices(null);
@@ -223,7 +253,7 @@ export default function useTimbre() {
   }
 
   return {
-    connected, busy, pin, st, last, alarms, device, devices, wifiList, scanning,
+    connected, busy, pin, st, faults: detectFaults(st), last, alarms, device, devices, wifiList, scanning,
     connect, disconnect, refresh, on, off, testPulse, syncPhone, syncNtp, scanWifi, setWifi, clearWifi,
     freeId, saveAlarm, delAlarm, savePin, changeDevicePin, showDevices, chooseDevice, changeDevice,
     hideDevices: () => setDevices(null),

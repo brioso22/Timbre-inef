@@ -6,7 +6,7 @@ import { RELAY_LABEL, RTC_TXT, TSRC_TXT, TSTAT_TXT, clamp, daysText, evtText, pa
 
 const SRC_TONE = { NTP: 'ok', TELEFONO: 'info', RTC: 'info', NINGUNO: 'bad' };
 
-export default function Inicio({ t }) {
+export default function Inicio({ t, go }) {
   const { st, connected, busy, alarms, device, devices } = t;
   const [secs, setSecs] = useState('3');
   const has = st.TIME !== undefined || st.RTC !== undefined; // ya llegó un STATUS
@@ -39,6 +39,22 @@ export default function Inicio({ t }) {
         <Btn variant="outline" color={C.neutral} t="Cancelar" onPress={t.hideDevices} />
       </>)}
     </Card>
+
+    {has && (
+      <Card title="Diagnóstico" subtitle={connected ? 'Se revisa solo cada 30 segundos' : 'Último estado recibido (sin conexión)'}
+        right={<Badge t={t.faults.length ? `${t.faults.length} ${t.faults.length === 1 ? 'falla' : 'fallas'}` : 'Todo correcto'} tone={t.faults.some((f) => f.level === 'bad') ? 'bad' : t.faults.length ? 'warn' : 'ok'} />}>
+        {t.faults.length === 0 && <Note tone="ok">✓ Fecha, hora, reloj RTC y Wi-Fi correctos. Los horarios sonarán con normalidad.</Note>}
+        {t.faults.some((f) => f.level === 'bad') && (
+          <Note tone="bad">El timbre NO suena en los horarios mientras la fecha/hora sea incorrecta, para no sonar a deshoras.</Note>
+        )}
+        {t.faults.map((f) => (
+          <View key={f.code} style={[s.fault, f.level === 'bad' ? s.faultBad : s.faultWarn]} accessibilityRole="alert">
+            <T style={[s.faultTitle, f.level === 'bad' ? s.faultBadText : s.faultWarnText]}>{f.level === 'bad' ? '⛔ ' : '⚠ '}{f.title}</T>
+            <T style={[s.faultFix, f.level === 'bad' ? s.faultBadText : s.faultWarnText]}>→ {f.fix}</T>
+          </View>
+        ))}
+      </Card>
+    )}
 
     <Card title="Hora del timbre" subtitle="Reloj interno del ESP32 (campo TIME del estado)">
       <View style={s.clock}>
@@ -81,12 +97,18 @@ export default function Inicio({ t }) {
       {!!t.last && <T style={s.last} accessibilityLiveRegion="polite">{t.last}</T>}
     </Card>
 
+    <Card title="Wi-Fi del timbre" subtitle="Hora de Internet (NTP) automática"
+      right={wifiOn !== undefined && <Badge t={wifiOn ? 'Conectado' : 'Desconectado'} tone={wifiOn ? 'ok' : 'bad'} />}>
+      <Note>{wifiOn ? `Conectado a "${ssid}". El timbre revisa la hora por Internet periódicamente.` : ssid ? `Red guardada: "${ssid}", pero sin conexión.` : 'Sin red Wi-Fi configurada.'}</Note>
+      <Btn t={ssid ? 'Cambiar o ajustar Wi-Fi' : 'Configurar Wi-Fi'} variant="outline" onPress={() => go?.('ajustes')} />
+    </Card>
+
     <Card title="Sincronizar hora" subtitle="Se guarda también en el reloj RTC DS3231">
       <Wrap>
         <Btn t="Sincronizar con Internet (NTP)" color={C.primary} style={s.grow} disabled={off} onPress={t.syncNtp} />
         <Btn t="Poner la hora con este teléfono" color={C.teal} style={s.grow} disabled={off} onPress={t.syncPhone} />
       </Wrap>
-      <Note>Con Wi-Fi el timbre se sincroniza solo cada 6 horas. Sin Internet, use la hora del teléfono.</Note>
+      <Note>Con Wi-Fi el timbre se sincroniza solo por Internet de forma periódica. Sin Internet, use la hora del teléfono.</Note>
     </Card>
 
     <Card title="Control manual" subtitle={`Activa directamente el relé del timbre (${RELAY_LABEL.replace('relé, ', '')})`}>

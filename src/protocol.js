@@ -36,7 +36,7 @@ export const clamp = (n, lo, hi, def) => (Number.isFinite(+n) && String(n).trim(
 
 // Claves de STATUS. Ej.: OK|STATUS|WIFI=1|SSID=Escuela|IP=192.168.1.40|RSSI=-61|TIME=2026-12-07 07:30:00|EPOCH=…|
 // RELIABLE=1|TSRC=NTP|TSTAT=NTP_OK|RTC=OK|RTC_TIME=…|RELAY=0|EVT=SISTEMA_LISTO|ALARMS=0:1@7:30(5s,d=62,dt=-),…
-const KEYS = ['WIFI', 'SSID', 'IP', 'RSSI', 'TIME', 'HORA', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'RELE', 'EVT'];
+const KEYS = ['FAULT', 'NTP_LAST', 'WIFI', 'SSID', 'IP', 'RSSI', 'TIME', 'HORA', 'EPOCH', 'RELIABLE', 'TSRC', 'TSTAT', 'RTC', 'RTC_TIME', 'RELAY', 'RELE', 'EVT'];
 const KEY_RE = new RegExp(`(?:^|\\|)(${KEYS.join('|')}|ALARMS)=`, 'g');
 const ALARM_RE = /(\d{1,2}):([01])@(\d{1,2}):(\d{1,2})\((\d{1,2})s?,d=(\d{1,3}),dt=([^)]*)\)/g;
 
@@ -133,3 +133,53 @@ export const OK_TXT = {
   WIFI_LIST: 'Redes Wi-Fi encontradas', WIFI_GUARDADO_CONECTANDO: 'Wi-Fi guardado; el timbre se está conectando…',
   WIFI_BORRADO: 'Red Wi-Fi olvidada', NTP_SOLICITADO: 'Sincronizando la hora por Internet…',
 };
+
+// --- Detector de fallas ---
+// Se calcula con el último STATUS (st._at = momento en que llegó) y la hora del teléfono.
+// El firmware puede además informar FAULT=COD1,COD2 y NTP_LAST=<epoch de la última sincronización NTP>.
+export const MAX_DRIFT_SEC = 120; // más de 2 min de diferencia con el teléfono = hora mal
+const FAULT_TXT = {
+  SIN_HORA: ['El timbre no tiene fecha ni hora', 'Pulse "Sincronizar con Internet" o "Poner la hora con este teléfono".'],
+  FECHA_INVALIDA: ['La fecha del timbre es incorrecta', 'Sincronice la hora. Mientras tanto los horarios NO suenan.'],
+  HORA_NO_CONFIABLE: ['Hora no confiable: los horarios NO sonarán', 'Sincronice la hora (Internet o teléfono).'],
+  RTC_SIN_HORA: ['Reloj RTC sin hora (¿pila agotada?)', 'Cambie la pila CR2032 y sincronice la hora.'],
+  RTC_NO_DETECTADO: ['Reloj RTC no detectado', 'Avise al técnico: revise los cables GPIO 21/22 y la alimentación del RTC.'],
+  NTP_FALLO: ['No se pudo tomar la hora de Internet (NTP)', 'Revise el Wi-Fi y el acceso a Internet del router.'],
+  NTP_VIEJO: ['Hace más de 24 h que no se sincroniza por Internet', 'Revise el Wi-Fi o pulse "Sincronizar con Internet".'],
+  WIFI_CAIDO: ['El Wi-Fi guardado no conecta', 'El timbre funciona con el reloj RTC. Revise el router o la contraseña Wi-Fi en Ajustes.'],
+  ALARMA_BLOQUEADA: ['Un horario no sonó por hora incorrecta', 'Sincronice la hora para que vuelvan a sonar.'],
+};
+const WARN_CODES = /^(WIFI|NTP|RTC_SIN_HORA)/; // avisos: el timbre sigue sonando con normalidad
+const fault = (code, level, extra) => {
+  const [title, fix] = FAULT_TXT[code] || [`Falla informada por el timbre: ${code}`, 'Avise al técnico.'];
+  return { code, level, title: extra ? `${title} ${extra}` : title, fix };
+};
+
+// Devuelve [{ code, level: 'bad' | 'warn', title, fix }]; vacío = sin fallas.
+export function detectFaults(st, nowMs = Date.now()) {
+  if (!st || st._at === undefined) return [];
+  const out = [];
+  const add = (code, level, extra) => { if (!out.some((f) => f.code === code)) out.push(fault(code, level, extra)); };
+  const epoch = +st.EPOCH || 0;
+  const hasTime = !!val(st.TIME) && epoch > 0;
+  if (!hasTime) add('SIN_HORA', 'bad');
+  else {
+    const year = new Date(epoch * 1000).getUTCFullYear();
+    const drift = epoch - (st._at / 1000);
+    if (year < 2025 || year > 2099) add('FECHA_INVALIDA', 'bad', `(${st.TIME})`);
+    else if (Math.abs(drift) > MAX_DRIFT_SEC) {
+      const min = Math.round(Math.abs(drift) / 60);
+      const d = min >= 1440 ? `${Math.round(min / 1440)} día(s)` : min >= 60 ? `${Math.round(min / 60)} h` : `${min} min`;
+      out.push({ code: 'DESFASE', level: 'bad', title: `La hora del timbre está ${d} ${drift > 0 ? 'adelantada' : 'atrasada'} respecto al teléfono`, fix: 'Pulse "Sincronizar con Internet" o "Poner la hora con este teléfono".' });
+    }
+  }
+  if (st.RELIABLE !== undefined && !yes(st.RELIABLE)) add('HORA_NO_CONFIABLE', 'bad');
+  if (st.RTC === 'NO_DETECTADO') add('RTC_NO_DETECTADO', 'bad');
+  if (st.RTC === 'SIN_HORA') add('RTC_SIN_HORA', 'warn');
+  if (st.WIFI === '0' && val(st.SSID)) add('WIFI_CAIDO', 'warn');
+  if (/^ALERTA:SIN_NTP/.test(st.EVT || '')) add('NTP_FALLO', 'warn');
+  if (/^BLOQUEAD/.test(st.EVT || '')) add('ALARMA_BLOQUEADA', 'bad');
+  if (+st.NTP_LAST > 1e9 && val(st.SSID) && epoch - +st.NTP_LAST > 86400) add('NTP_VIEJO', 'warn');
+  (val(st.FAULT) || '').split(',').map((c) => c.trim()).filter((c) => c && c !== 'NINGUNA').forEach((c) => add(c, WARN_CODES.test(c) ? 'warn' : 'bad'));
+  return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
+}
